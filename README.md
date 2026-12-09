@@ -89,6 +89,10 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Janela de subida de nível:** abre sozinha para o dono da ficha quando o XP passa do limite. Mostra PV, PM, metade do nível e treino ganhos e um campo por nível para as habilidades e poderes da classe. **Aplicar na ficha** soma os ganhos aos PV/PM atuais, guarda as habilidades na aba Combate e avisa a mesa. Funciona mesmo com a ficha travada.
 - **Progressão das classes** (Configurar mesa): o Mestre anota o que cada classe ganha em cada nível, copiando da tabela do livro, e a janela já aparece preenchida. O que os jogadores escrevem ao subir também fica guardado ali.
 
+### Etapa 8: exploração e percepção
+- **Área explorada:** com o cone ligado, cada jogador guarda o que já viu naquele mapa. Ali o mapa continua aparecendo, escurecido, mas tokens só aparecem dentro da visão atual. A área revelada pelo Mestre funciona igual: mostra o cenário e os marcadores de chão, não os tokens. O Mestre pode **Esquecer explorado** na ferramenta Visão.
+- **Percepção em volta do token:** além do cone, cada token percebe 0,5 quadrado ao redor de si, em todas as direções (também cortado por paredes). Quem chega colado pelas costas aparece.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

@@ -1,6 +1,6 @@
 // Cone de visão: o que um token enxerga agora, cortado pelas paredes que o Mestre desenhou.
 import { inPoly } from './fog'
-import type { Campaign, Grid, Token } from './types'
+import type { Campaign, Character, Explored, Grid, Id, Token } from './types'
 
 export const DEFAULT_VISION = { angle: 120, range: 18 } // graus, metros
 export const DEFAULT_FACING = -90 // para cima
@@ -95,4 +95,59 @@ export const pointSeen = (polys: number[][], x: number, y: number) => polys.some
 export function seenBy(polys: number[][], t: Token, g: Grid) {
   const r = (t.size * g.size) / 2 * 0.7
   return [[t.x, t.y], [t.x + r, t.y], [t.x - r, t.y], [t.x, t.y + r], [t.x, t.y - r]].some(([px, py]) => pointSeen(polys, px, py))
+}
+
+/** Raio da percepção imediata: o próprio token mais 0,5 quadrado em volta. */
+export const perceptionRadius = (t: Token, g: Grid) => (t.size * g.size) / 2 + g.size / 2
+
+/** Tudo o que o token enxerga agora: o cone mais a percepção em volta, ambos cortados pelas paredes. */
+export function sightOf(c: VisionCtx, t: Token): number[][] {
+  return [tokenVision(c, t), visionPolygon(t.x, t.y, 0, 360, perceptionRadius(t, c.scene.grid), c.walls)]
+}
+
+/** Lado da célula da memória de exploração: meio quadrado. */
+export const exploreCell = (g: Grid) => g.size / 2
+export const cellKey = (x: number, y: number, cell: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
+
+/** Células cujo centro cai dentro de algum polígono. */
+export function cellsOf(polys: number[][], cell: number): string[] {
+  const out: string[] = []
+  for (const p of polys) {
+    if (p.length < 6) continue
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (let i = 0; i < p.length; i += 2) {
+      x0 = Math.min(x0, p[i]), x1 = Math.max(x1, p[i])
+      y0 = Math.min(y0, p[i + 1]), y1 = Math.max(y1, p[i + 1])
+    }
+    for (let cx = Math.floor(x0 / cell); cx <= Math.floor(x1 / cell); cx++)
+      for (let cy = Math.floor(y0 / cell); cy <= Math.floor(y1 / cell); cy++)
+        if (inPoly(p, (cx + 0.5) * cell, (cy + 0.5) * cell)) out.push(`${cx},${cy}`)
+  }
+  return out
+}
+
+/** Jogadores que controlam o token (e portanto enxergam por ele). */
+export const controllers = (t: Token, chars: Record<Id, Character>): Id[] =>
+  [...t.controlledBy, t.characterId ? chars[t.characterId]?.owner : undefined].filter((x): x is Id => !!x)
+
+/** Soma ao explorado de cada jogador o que esses tokens enxergam agora. Mesma referência se nada mudou. */
+export function explore(c: VisionCtx & { explored?: Explored }, tokens: Token[]): Explored | undefined {
+  if (!c.scene.vision) return c.explored
+  let out = c.explored ?? {}
+  const cell = exploreCell(c.scene.grid)
+  for (const t of tokens) {
+    if (t.layer === 'gm') continue
+    const who = controllers(t, c.characters)
+    if (!who.length) continue
+    const cells = cellsOf(sightOf(c, t), cell)
+    for (const pid of who) {
+      const mine = out[pid] ?? {}
+      const fresh = cells.filter((k) => !mine[k])
+      if (!fresh.length) continue
+      const next = { ...mine }
+      for (const k of fresh) next[k] = 1
+      out = { ...out, [pid]: next }
+    }
+  }
+  return out
 }

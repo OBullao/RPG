@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
 import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../core/grid'
 import { dispatch, sendEvent } from '../core/net'
@@ -9,7 +9,7 @@ import { onEvent, setSession, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
 import { useMapCampaign } from './useMap'
-import { DEFAULT_FACING, tokenVision } from '../core/vision'
+import { DEFAULT_FACING, exploreCell, sightOf } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
@@ -331,7 +331,8 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         .filter((t) => t.id === selected || canMove(c, ALL, t))
         .map((t) => {
           const pos = drag?.id === t.id ? drag : t
-          return { id: t.id, poly: tokenVision(c, { ...t, x: pos.x, y: pos.y, facing: facingOf(t) }) }
+          const [cone, around] = sightOf(c, { ...t, x: pos.x, y: pos.y, facing: facingOf(t) })
+          return { id: t.id, poly: cone, around }
         })
     : []
   const sel = selected ? c.tokens[selected] : undefined
@@ -464,12 +465,22 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
             })}
           </Layer>
 
+          {/* fora da visão atual: explorado ou revelado aparece escurecido (e sem tokens, que nem chegam ao jogador) */}
+          <Layer listening={false} visible={vision && !isGm} opacity={0.62}>
+            <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0e1012" />
+            {(c.sight ?? []).map((p, i) => (
+              <Line key={i} points={p} closed fill="#000" globalCompositeOperation="destination-out" />
+            ))}
+          </Layer>
+
           {/* névoa: com cone ligado e névoa desligada, tudo é escuro fora dos cones. O cone dissolve a névoa. */}
           <Layer listening={false} visible={c.fog.enabled || vision} opacity={isGm ? 0.55 : 1}>
             <Rect x={-50000} y={-50000} width={100000} height={100000} fill={fogFill} />
             {c.fog.enabled && c.fog.ops.map((op, i) => <FogShape key={i} op={op} fill={fogFill} />)}
             {draft && <FogShape op={draft} fill={fogFill} />}
-            {(isGm ? gmCones.map((k) => k.poly) : c.sight ?? []).map((p, i) => (
+            {/* já explorado: o mapa volta a aparecer (escurecido pela camada de baixo) */}
+            {!isGm && vision && <ExploredMask cells={c.explored?.[who]} cell={exploreCell(g)} />}
+            {(isGm ? gmCones.flatMap((k) => [k.poly, k.around]) : c.sight ?? []).map((p, i) => (
               <Line key={`v${i}`} points={p} closed fill="#000" globalCompositeOperation="destination-out" />
             ))}
             {/* o próprio token sempre aparece para quem o controla */}
@@ -882,5 +893,37 @@ function RotateHandle({ t, facing, dist, scale, onRotate }: { t: Token; facing: 
         }}
       />
     </>
+  )
+}
+
+/**
+ * Memória do que o jogador já viu: uma imagem pequena (1 pixel por célula de meio quadrado) esticada sobre o mapa.
+ * O esticamento suaviza as bordas, como névoa se abrindo.
+ */
+function ExploredMask({ cells, cell }: { cells?: Record<string, 1>; cell: number }) {
+  const mask = useMemo(() => {
+    const keys = Object.keys(cells ?? {})
+    if (!keys.length) return null
+    const pts = keys.map((k) => k.split(',').map(Number))
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+    const x0 = Math.min(...xs) - 1, y0 = Math.min(...ys) - 1
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(...xs) - x0 + 2
+    canvas.height = Math.max(...ys) - y0 + 2
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#000'
+    for (const [x, y] of pts) ctx.fillRect(x - x0, y - y0, 1, 1)
+    return { canvas, x0, y0 }
+  }, [cells])
+  if (!mask) return null
+  return (
+    <KImage
+      image={mask.canvas}
+      x={mask.x0 * cell}
+      y={mask.y0 * cell}
+      width={mask.canvas.width * cell}
+      height={mask.canvas.height * cell}
+      globalCompositeOperation="destination-out"
+    />
   )
 }

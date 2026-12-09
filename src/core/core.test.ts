@@ -349,7 +349,7 @@ describe('cone de visão', () => {
     for (const t of [me, ahead, behind, walled]) c = reduce(c, { type: 'token/upsert', token: t })
     let v = viewFor(c, 'p1')
     expect(Object.keys(v.tokens).sort()).toEqual([ahead.id, me.id].sort())
-    expect(v.sight).toHaveLength(1)
+    expect(v.sight).toHaveLength(2) // cone + percepção em volta
     c = reduce(c, { type: 'wall/add', walls: [[200, 0, 200, 400]] })
     v = viewFor(c, 'p1')
     expect(v.tokens[ahead.id]).toBeUndefined() // agora atrás da parede
@@ -378,7 +378,7 @@ describe('cone de visão', () => {
 
 import { visionRange } from './vision'
 describe('cone que dissolve a névoa', () => {
-  it('cone abre a névoa, área revelada também mostra; mapa escuro corta para 1/3', () => {
+  it('cone abre a névoa; área revelada mostra o mapa, mas tokens só na visão atual; mapa escuro corta para 1/3', () => {
     let c = newCampaign('x')
     c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
     c = reduce(c, { type: 'fog/set', fog: { enabled: true, ops: [] } }) // tudo coberto
@@ -386,16 +386,49 @@ describe('cone que dissolve a névoa', () => {
     const ahead = newToken('Orc', 105 + 70 * 5, 105)
     const behind = newToken('Lobo', 105 - 70 * 3, 105)
     for (const t of [me, ahead, behind]) c = reduce(c, { type: 'token/upsert', token: t })
+    const marker: Marker = { id: 'm_x', kind: 'fogo', shape: 'circle', points: [105 - 70 * 3, 105, 105 - 70 * 2, 105] }
+    c = reduce(c, { type: 'marker/upsert', marker })
     const sees = (id: string) => !!viewFor(c, 'p1').tokens[id]
     expect(sees(ahead.id)).toBe(true) // coberto pela névoa, mas dentro do cone
     expect(sees(behind.id)).toBe(false)
-    c = reduce(c, { type: 'fog/op', op: { mode: 'reveal', kind: 'rect', points: [-200, 0, 0, 200] } })
-    expect(sees(behind.id)).toBe(true) // revelado pelo Mestre, mesmo fora do cone
+    expect(viewFor(c, 'p1').markers[marker.id]).toBeUndefined()
+    c = reduce(c, { type: 'fog/op', op: { mode: 'reveal', kind: 'rect', points: [-300, 0, 0, 200] } })
+    expect(sees(behind.id)).toBe(false) // revelado: o mapa aparece, o token não
+    expect(viewFor(c, 'p1').markers[marker.id]).toBeDefined() // marcador de chão é cenário
     c = reduce(c, { type: 'scene/patch', patch: { dark: true } })
     expect(visionRange(c, c.tokens[me.id])).toBe(5)
     expect(sees(ahead.id)).toBe(false) // 5 quadrados = 7,5 m > 5 m
     c = reduce(c, { type: 'token/patch', id: me.id, patch: { darkvision: true } })
     expect(sees(ahead.id)).toBe(true)
+  })
+  it('percepção de 0,5 quadrado em volta, cortada por parede', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 60, range: 15 } }
+    const near = newToken('Rato', 105 - 70, 105) // logo atrás, colado
+    const far = newToken('Lobo', 105 - 140, 105) // dois quadrados atrás
+    for (const t of [me, near, far]) c = reduce(c, { type: 'token/upsert', token: t })
+    const sees = (id: string) => !!viewFor(c, 'p1').tokens[id]
+    expect(sees(near.id)).toBe(true)
+    expect(sees(far.id)).toBe(false)
+    c = reduce(c, { type: 'wall/add', walls: [[90, 0, 90, 300]] })
+    expect(sees(near.id)).toBe(false)
+  })
+  it('explorado: o que o jogador já viu fica guardado (mapa sim, tokens não)', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 90, range: 15 } }
+    const orc = newToken('Orc', 105 + 70 * 5, 105)
+    for (const t of [me, orc]) c = reduce(c, { type: 'token/upsert', token: t })
+    const cellOrc = `${Math.floor(orc.x / 35)},${Math.floor(orc.y / 35)}`
+    expect(c.explored?.p1?.[cellOrc]).toBe(1)
+    c = reduce(c, { type: 'token/patch', id: me.id, patch: { facing: 180 } }) // vira de costas
+    const v = viewFor(c, 'p1')
+    expect(v.tokens[orc.id]).toBeUndefined()
+    expect(v.explored?.p1?.[cellOrc]).toBe(1) // continua explorado
+    expect(viewFor(c, 'p2').explored?.p1).toBeUndefined() // ninguém recebe o explorado dos outros
+    c = reduce(c, { type: 'explored/reset' })
+    expect(c.explored).toEqual({})
   })
   it('token ligado a ficha usa o alcance e a visão no escuro da ficha', () => {
     let c = newCampaign('x')

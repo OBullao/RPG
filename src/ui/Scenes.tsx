@@ -74,7 +74,7 @@ function ScenesPanel({ onDone }: { onDone: () => void }) {
           return [id, { ...x, id }]
         }),
       )
-    add({ ...d, id: uid('s_'), name: `${d.name} (cópia)`, tokens: reId(d.tokens, 't_'), markers: reId(d.markers, 'm_') })
+    add({ ...d, id: uid('s_'), name: `${d.name} (cópia)`, tokens: reId(d.tokens, 't_'), markers: reId(d.markers, 'm_'), explored: {} })
   }
 
   return (

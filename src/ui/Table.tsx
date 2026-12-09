@@ -303,6 +303,15 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
           Apagar todas
         </button>
       )}
+      {Object.keys(c.explored ?? {}).length > 0 && (
+        <button
+          className="btn"
+          title="Os jogadores esquecem o que já exploraram neste mapa (volta a ficar tudo escuro fora da visão)"
+          onClick={() => confirm('Esquecer as áreas que os jogadores já exploraram neste mapa?') && dispatch({ type: 'explored/reset' })}
+        >
+          Esquecer explorado
+        </button>
+      )}
       <span className="text-cinza px-2">
         {wall.mode === 'draw' ? 'Clique ponto a ponto; dois cliques terminam. Só você vê as paredes.' : 'Clique numa parede para apagar.'}
       </span>

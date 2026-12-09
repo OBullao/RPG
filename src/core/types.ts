@@ -156,7 +156,10 @@ export type Audio = {
 export type Fog = { enabled: boolean; ops: FogOp[] }
 
 /** Um mapa pré-montado. Paredes: segmentos [x1, y1, x2, y2] que bloqueiam a visão. */
-export type SceneData = { id: Id; name: string; scene: Scene; tokens: Record<Id, Token>; markers: Record<Id, Marker>; fog: Fog; walls: number[][] }
+/** Explorado: células de meio quadrado ("cx,cy") que cada jogador já viu neste mapa. */
+export type Explored = Record<Id, Record<string, 1>>
+
+export type SceneData = { id: Id; name: string; scene: Scene; tokens: Record<Id, Token>; markers: Record<Id, Marker>; fog: Fog; walls: number[][]; explored?: Explored }
 
 export type Campaign = {
   v: 1
@@ -171,6 +174,7 @@ export type Campaign = {
   markers: Record<Id, Marker>
   fog: Fog
   walls: number[][]
+  explored?: Explored
   scenes: Record<Id, SceneData>
   sight?: number[][] // só na versão de um jogador: o que os tokens dele enxergam agora
   characters: Record<Id, Character>
@@ -198,9 +202,10 @@ export type SceneAction = (
   | { type: 'fog/set'; fog: Fog }
   | { type: 'wall/add'; walls: number[][] }
   | { type: 'wall/set'; walls: number[][] }
+  | { type: 'explored/reset' }
 ) & { scene?: Id }
 
-export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upsert', 'token/patch', 'token/remove', 'marker/upsert', 'marker/remove', 'fog/op', 'fog/set', 'wall/add', 'wall/set'])
+export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upsert', 'token/patch', 'token/remove', 'marker/upsert', 'marker/remove', 'fog/op', 'fog/set', 'wall/add', 'wall/set', 'explored/reset'])
 
 export type Action =
   | SceneAction
