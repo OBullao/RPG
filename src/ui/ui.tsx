@@ -81,7 +81,7 @@ export function Sigil({ variant = 0, className = 'text-ferro-claro' }: { variant
 export function Toasts() {
   const toasts = useSession((s) => s.toasts)
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none" role="status" aria-live="polite">
+    <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="frame px-4 py-2 text-sm max-w-md">
           {t.text}

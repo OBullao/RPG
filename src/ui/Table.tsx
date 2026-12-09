@@ -8,6 +8,7 @@ import { DEFAULT_FACING } from '../core/vision'
 import type { Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
+import EnemyBar from './EnemyBar'
 import GmSettings from './GmSettings'
 import LevelUp from './LevelUp'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
@@ -132,7 +133,8 @@ export default function Table() {
           <LeftPanel />
         </aside>
 
-        <div className="relative flex-1 min-w-0">
+        <div className="relative flex-1 min-w-0 flex flex-col">
+          <div className="relative flex-1 min-h-0">
           <MapView tool={tool} fog={fog} mark={mark} wall={wall} gmLayer={gmLayer} selected={selected} onSelect={setSelected} shareRuler={shareRuler} />
           {isGm && <MapBanner />}
 
@@ -182,6 +184,8 @@ export default function Table() {
           <button className="btn absolute bottom-3 right-3 max-lg:hidden px-2" onClick={() => openSide('right')} aria-label={right ? 'Esconder ficha' : 'Mostrar ficha'}>
             {right ? '›' : '‹'}
           </button>
+          </div>
+          {isGm && <EnemyBar selected={selected} onSelect={setSelected} />}
         </div>
 
         <aside className={`${right ? 'flex' : 'hidden'} flex-col w-[370px] max-lg:w-full shrink-0 border-l border-ferro pillars max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl`}>

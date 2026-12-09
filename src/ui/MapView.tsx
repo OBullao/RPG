@@ -21,6 +21,9 @@ export type View = { x: number; y: number; scale: number; w: number; h: number }
 
 /** Enquadramento atual do mapa, para criar tokens no centro da tela. */
 export const viewport: { current: View } = { current: { x: 0, y: 0, scale: 1, w: 0, h: 0 } }
+/** Comandos do mapa para botões fora dele (barra de inimigos): aproximar, enquadrar, centralizar num ponto. */
+export const mapApi: { current: { zoomBy: (k: number) => void; fit: () => void; focus: (x: number, y: number) => void } | null } = { current: null }
+
 export const viewCenter = () => {
   const v = viewport.current
   return { x: (v.w / 2 - v.x) / v.scale, y: (v.h / 2 - v.y) / v.scale }
@@ -80,12 +83,39 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   // enquadra o mapa quando ele muda
   const fitted = useRef('')
   const fitKey = `${c.scene.mapAsset}|${mapW}|${mapH}`
+  const fit = () => {
+    const k = Math.min(size.w / mapW, size.h / mapH) * 0.95
+    setView({ scale: k, x: (size.w - mapW * k) / 2, y: (size.h - mapH * k) / 2 })
+  }
   useEffect(() => {
     if (!size.w || fitted.current === fitKey) return
     fitted.current = fitKey
-    const k = Math.min(size.w / mapW, size.h / mapH) * 0.95
-    setView({ scale: k, x: (size.w - mapW * k) / 2, y: (size.h - mapH * k) / 2 })
-  }, [fitKey, size.w, size.h, mapW, mapH])
+    fit()
+  }, [fitKey, size.w, size.h, mapW, mapH]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // aproximar/afastar mantendo o centro da tela no lugar
+  const zoomBy = (k: number) =>
+    setView((v) => {
+      const scale = clamp(v.scale * k, 0.05, 8)
+      const cx = size.w / 2, cy = size.h / 2
+      return { scale, x: cx - ((cx - v.x) / v.scale) * scale, y: cy - ((cy - v.y) / v.scale) * scale }
+    })
+  const focus = (x: number, y: number) =>
+    setView((v) => {
+      const scale = Math.max(v.scale, 0.6)
+      return { scale, x: size.w / 2 - x * scale, y: size.h / 2 - y * scale }
+    })
+  mapApi.current = { zoomBy, fit, focus }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey) return
+      if (e.key === '+' || e.key === '=') mapApi.current?.zoomBy(1.25)
+      else if (e.key === '-' || e.key === '_') mapApi.current?.zoomBy(0.8)
+      else if (e.key === '0') mapApi.current?.fit()
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
 
   // ---------- eventos passageiros: pings e réguas dos outros ----------
   const [pings, setPings] = useState<{ id: number; x: number; y: number; by: string }[]>([])
@@ -549,6 +579,15 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           <span className="font-bold">{hovered.name}</span>: {hovered.conditions!.join(', ')}
         </div>
       )}
+      {/* aumentar e diminuir o mapa */}
+      <div className="frame absolute right-3 bottom-14 z-10 flex flex-col gap-1 p-1" role="group" aria-label="Tamanho do mapa na tela">
+        <button className="btn min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(1.25)} title="Aumentar (+)" aria-label="Aumentar o mapa">+</button>
+        <button className="btn min-h-7 w-10 px-0 text-[11px] num" onClick={() => setView((v) => ({ ...v, scale: 1, x: size.w / 2 - ((size.w / 2 - v.x) / v.scale), y: size.h / 2 - ((size.h / 2 - v.y) / v.scale) }))} title="Tamanho real (100%)" aria-label="Tamanho real">
+          {Math.round(view.scale * 100)}%
+        </button>
+        <button className="btn min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(0.8)} title="Diminuir (−)" aria-label="Diminuir o mapa">−</button>
+        <button className="btn min-h-8 w-10 px-0 text-xs" onClick={fit} title="Enquadrar o mapa inteiro (0)" aria-label="Enquadrar o mapa inteiro">⤢</button>
+      </div>
       {/* escuridão nas bordas: a mesa é iluminada só pela lamparina */}
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 55%, #00000099 100%)' }} />
       {!c.scene.mapAsset && (

@@ -19,6 +19,7 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 ### Atalhos no mapa
 - `V` mover · `R` régua · `P` ping · `M` marcadores de chão · `N` névoa (Mestre) · `W` paredes e cone de visão (Mestre) · `O` liga e desliga a Camada do Mestre
 - `Q` e `E`: giram o cone de visão do token selecionado (ou arraste a bolinha âmbar na frente dele).
+- `+` e `−` aumentam e diminuem o mapa; `0` enquadra o mapa inteiro (também há botões no canto inferior direito do mapa).
 - Rodinha do mouse: zoom. Arrastar o fundo (ferramenta Mover), barra de espaço + arrastar ou botão do meio: mover o mapa.
 - `Alt` + clique: ping em qualquer ferramenta. No celular: toque longo no mapa.
 - `Delete`: apaga o token (Mestre) ou o marcador selecionado.
@@ -97,6 +98,10 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Raça numa lista** (Tabela 1-2), com os modificadores ao lado. Escolher soma os modificadores nos atributos; trocar de raça desfaz a anterior. PV/PM se recalculam com a nova Constituição.
 - **Raças de escolha** (Humano, Lefou, Osteon, Sereia/Tritão): um recado no canto inferior esquerdo pergunta se você já colocou os +1. Dá para escolher os atributos ali e somar, ou dizer que já colocou à mão. Suraggel aparece como aggelus ou sulfure.
 - **Classe marca as perícias fixas** (Tabela 1-3) e um recado lembra o que falta: a escolha entre duas (ex.: Luta ou Pontaria) e quantas perícias a mais, contando a Inteligência. PV e PM das classes conferidos com a tabela.
+
+### Etapa 10: zoom e barra de inimigos
+- **Aumentar e diminuir o mapa:** botões no canto inferior direito (+, −, tamanho real e enquadrar) e as teclas `+`, `−` e `0`.
+- **Barra de inimigos (Mestre):** embaixo do mapa, lista todo token que nenhum jogador controla. Dá para procurar pelo nome, ordenar por mais feridos, clicar para selecionar e centralizar o mapa nele, tirar e dar PV (ou digitar), ver as condições, abrir o painel completo, ocultar ou mostrar (um ou todos) e remover. Pode ser recolhida.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
