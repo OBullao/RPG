@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { useSession } from '../core/store'
 
 /** Campo que só grava ao sair dele ou apertar Enter (evita mandar cada letra pela rede). */
@@ -30,6 +30,30 @@ export function Field({
       }}
       onChange={(e) => setV(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  )
+}
+
+/** Texto longo que só grava ao sair do campo. */
+export function TextArea({
+  value, onCommit, className = 'field', ...rest
+}: { value: string; onCommit: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'>) {
+  const [v, setV] = useState(value)
+  const focused = useRef(false)
+  useEffect(() => {
+    if (!focused.current) setV(value)
+  }, [value])
+  return (
+    <textarea
+      {...rest}
+      className={className}
+      value={v}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => {
+        focused.current = false
+        if (v !== value) onCommit(v)
+      }}
+      onChange={(e) => setV(e.target.value)}
     />
   )
 }

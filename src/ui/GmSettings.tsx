@@ -3,8 +3,9 @@ import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, replaceCampaign } from '../core/net'
 import { leaveTable } from './Lobby'
 import { exportFile, readFile, replaceAll } from '../core/persist'
+import { migrate } from '../core/rules'
 import { getSession, toast, useSession } from '../core/store'
-import type { Grid } from '../core/types'
+import type { Grid, Perms } from '../core/types'
 import { Field, Sigil } from './ui'
 
 /** Gaveta do Mestre: mapa, grade, campanha e jogadores. */
@@ -38,7 +39,7 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
     try {
       const { campaign, assets } = await readFile(f)
       if (!confirm(`Trocar "${c.name}" por "${campaign.name}"? Exporte antes se quiser guardar a atual.`)) return
-      const next = { ...campaign, code: c.code } // mesmo código: quem está na sala continua
+      const next = migrate({ ...campaign, code: c.code }) // mesmo código: quem está na sala continua
       await replaceAll(next, assets)
       replaceCampaign(next, assets)
       toast('Campanha importada.')
@@ -149,6 +150,10 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
+        <Sigil variant={0} />
+
+        <Permissions />
+
         <Sigil variant={2} />
 
         <section className="flex flex-col gap-2">
@@ -168,5 +173,78 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
         </section>
       </div>
     </div>
+  )
+}
+
+const PERM_LABELS: [keyof Perms, string][] = [
+  ['ping', 'Fazer ping no mapa'],
+  ['ruler', 'Usar a régua e mostrá-la à mesa'],
+  ['markers', 'Pôr marcadores de chão (áreas de magia etc.)'],
+  ['conditions', 'Marcar condições no próprio token'],
+  ['hiddenRolls', 'Rolar escondido (só o Mestre vê)'],
+]
+
+/** O que os jogadores podem fazer, e quem move cada token. */
+function Permissions() {
+  const c = useSession((s) => s.campaign!)
+  const perms = c.perms
+  const players = Object.values(c.players)
+  const tokens = Object.values(c.tokens).filter((t) => t.layer !== 'gm').sort((a, b) => a.name.localeCompare(b.name))
+  const toggleMove = (tid: string, pid: string, on: boolean) => {
+    const t = c.tokens[tid]
+    dispatch({ type: 'token/patch', id: tid, patch: { controlledBy: on ? [...t.controlledBy, pid] : t.controlledBy.filter((x) => x !== pid) } })
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-lg">Permissões</h3>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="label">Os jogadores podem</legend>
+        {PERM_LABELS.map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={perms[k]} onChange={(e) => dispatch({ type: 'perms/set', perms: { ...perms, [k]: e.target.checked } })} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-xs text-cinza">
+        Sempre valem: cada jogador move o token da própria ficha, mexe só na própria ficha e, com ela travada, só em PV, PM, mochila, dinheiro e notas.
+      </p>
+      {players.length > 0 && tokens.length > 0 && (
+        <div>
+          <span className="label">Quem mais pode mover cada token</span>
+          <div className="overflow-x-auto border border-ferro">
+            <table className="text-sm w-full">
+              <thead>
+                <tr className="bg-pedra-claro">
+                  <th className="text-left font-normal px-2 py-1">Token</th>
+                  {players.map((p) => (
+                    <th key={p.id} className="font-normal px-2 py-1 max-w-20 truncate" title={p.name}>{p.name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tokens.map((t) => {
+                  const owner = t.characterId ? c.characters[t.characterId]?.owner : undefined
+                  return (
+                    <tr key={t.id} className="border-t border-ferro">
+                      <td className="px-2 py-1 truncate max-w-32" title={t.name}>{t.name}</td>
+                      {players.map((p) => (
+                        <td key={p.id} className="text-center">
+                          {owner === p.id ? (
+                            <span className="text-cinza text-xs" title="Dono da ficha ligada">dono</span>
+                          ) : (
+                            <input type="checkbox" checked={t.controlledBy.includes(p.id)} onChange={(e) => toggleMove(t.id, p.id, e.target.checked)} aria-label={`${p.name} pode mover ${t.name}`} />
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

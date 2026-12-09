@@ -1,5 +1,5 @@
 // Geometria da grade: quadrada ou hexagonal (pontas para cima). Distâncias em quadrados.
-import type { Grid } from './types'
+import type { Grid, MarkerShape } from './types'
 
 const R3 = Math.sqrt(3)
 
@@ -60,4 +60,24 @@ export function pathCells(g: Grid, pts: number[]): number {
   return total
 }
 
-export const metersText = (cells: number, g: Grid) => `${(cells * g.meters).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m (${cells} ${cells === 1 ? 'quadrado' : 'quadrados'})`
+export const meters = (cells: number, g: Grid) => `${(cells * g.meters).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
+
+/** Marcador alinhado à grade: origem no cruzamento das linhas e tamanho em quadrados inteiros. */
+export function snapMarker(g: Grid, shape: MarkerShape, p: number[]): number[] {
+  if (!g.snap) return p
+  const [ax, ay] = snapPoint(g, p[0], p[1], 2)
+  if (shape === 'square') return [ax, ay, ...snapPoint(g, p[2], p[3], 2)]
+  const L = Math.max(1, Math.round(Math.hypot(p[2] - p[0], p[3] - p[1]) / g.size)) * g.size
+  const a = Math.atan2(p[3] - p[1], p[2] - p[0])
+  return [ax, ay, ax + Math.cos(a) * L, ay + Math.sin(a) * L]
+}
+
+/** Tamanho do marcador em metros, para a etiqueta. */
+export function markerText(g: Grid, shape: MarkerShape, p: number[]) {
+  const cells = (v: number) => Math.round(Math.abs(v) / g.size)
+  if (shape === 'square') return `${meters(cells(p[2] - p[0]), g)} × ${meters(cells(p[3] - p[1]), g)}`
+  const L = meters(cells(Math.hypot(p[2] - p[0], p[3] - p[1])), g)
+  return { circle: `raio ${L}`, cone: `cone ${L}`, line: `linha ${L}` }[shape]
+}
+
+export const metersText =(cells: number, g: Grid) => `${(cells * g.meters).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m (${cells} ${cells === 1 ? 'quadrado' : 'quadrados'})`

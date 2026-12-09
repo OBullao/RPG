@@ -1,5 +1,5 @@
 // Regras de Tormenta 20 (edição Jogo do Ano: o atributo já é o bônus).
-import type { Attr, Campaign, Character, Id, Token } from './types'
+import type { Attack, Attr, Audio, Campaign, Character, Id, Item, MarkerKind, Perms, Power, Spell, Token } from './types'
 
 export const ATTRS: { key: Attr; name: string; short: string }[] = [
   { key: 'for', name: 'Força', short: 'For' },
@@ -65,6 +65,7 @@ export function newCharacter(name: string, owner?: Id, npc = false): Character {
     attrs: { for: 0, des: 0, con: 0, int: 0, sab: 0, car: 0 },
     pv: 10, pvMax: 10, pvTemp: 0, pm: 4, pmMax: 4, pmTemp: 0,
     defenseBonus: 0, speed: 9, skills: {},
+    attacks: [], powers: [], spells: [], items: [], money: 0, notes: '',
   }
 }
 
@@ -84,8 +85,96 @@ export function newCampaign(name: string): Campaign {
     },
     tokens: {}, fog: { enabled: false, ops: [] }, characters: {}, players: {}, secrets: {},
     initiative: { entries: [], turn: 0, round: 1 }, log: [],
+    markers: {}, perms: { ...DEFAULT_PERMS }, handouts: {}, audio: { ...DEFAULT_AUDIO, ambient: {} }, gmNotes: '',
   }
 }
+
+export const DEFAULT_PERMS: Perms = { ping: true, ruler: true, markers: true, conditions: true, hiddenRolls: true }
+export const DEFAULT_AUDIO: Audio = { playing: false, volume: 0.7, loop: true, startedAt: 0, ambient: {} }
+
+/** Campanha salva por uma versão antiga do site: completa o que falta, sem perder nada. */
+export function migrate(c: Campaign): Campaign {
+  const characters = Object.fromEntries(
+    Object.entries(c.characters ?? {}).map(([id, ch]) => [id, { attacks: [], powers: [], spells: [], items: [], money: 0, notes: '', ...(ch as Partial<Character>) } as Character]),
+  )
+  return {
+    ...c,
+    characters,
+    markers: c.markers ?? {},
+    perms: { ...DEFAULT_PERMS, ...c.perms },
+    handouts: c.handouts ?? {},
+    audio: { ...DEFAULT_AUDIO, ...c.audio, ambient: { ...c.audio?.ambient } },
+    gmNotes: c.gmNotes ?? '',
+  }
+}
+
+/** Condições de Tormenta 20 (só o nome; a regra fica no livro). */
+export const CONDITIONS: { name: string; short: string; color: string }[] = [
+  { name: 'Abalado', short: 'Ab', color: '#8a7a4a' },
+  { name: 'Agarrado', short: 'Ag', color: '#7a5a3a' },
+  { name: 'Alquebrado', short: 'Aq', color: '#6b5d4a' },
+  { name: 'Apavorado', short: 'Ap', color: '#a08a3a' },
+  { name: 'Atordoado', short: 'At', color: '#c9a640' },
+  { name: 'Caído', short: 'Ca', color: '#7a6a55' },
+  { name: 'Cego', short: 'Cg', color: '#333333' },
+  { name: 'Confuso', short: 'Cf', color: '#8a5aa0' },
+  { name: 'Debilitado', short: 'Db', color: '#6a5a7a' },
+  { name: 'Desprevenido', short: 'Dp', color: '#9a8a6a' },
+  { name: 'Em chamas', short: 'Ch', color: '#d0652c' },
+  { name: 'Enjoado', short: 'Ej', color: '#6a8a3a' },
+  { name: 'Enredado', short: 'Er', color: '#4a7a3a' },
+  { name: 'Envenenado', short: 'Ev', color: '#3a8a4a' },
+  { name: 'Esmorecido', short: 'Es', color: '#5a6a8a' },
+  { name: 'Exausto', short: 'Ex', color: '#5a4a3a' },
+  { name: 'Fascinado', short: 'Fs', color: '#b06a9a' },
+  { name: 'Fatigado', short: 'Ft', color: '#7a6a5a' },
+  { name: 'Fraco', short: 'Fr', color: '#7a7a6a' },
+  { name: 'Frustrado', short: 'Fu', color: '#6a6a8a' },
+  { name: 'Imóvel', short: 'Im', color: '#5a5a5a' },
+  { name: 'Inconsciente', short: 'In', color: '#2a2a3a' },
+  { name: 'Indefeso', short: 'Id', color: '#8e3324' },
+  { name: 'Lento', short: 'Le', color: '#4a6a7a' },
+  { name: 'Ofuscado', short: 'Of', color: '#c0b070' },
+  { name: 'Paralisado', short: 'Pa', color: '#5a7a9a' },
+  { name: 'Pasmo', short: 'Ps', color: '#9a9a5a' },
+  { name: 'Petrificado', short: 'Pe', color: '#7a7a7a' },
+  { name: 'Sangrando', short: 'Sg', color: '#b8432e' },
+  { name: 'Surdo', short: 'Sd', color: '#5a5a6a' },
+  { name: 'Surpreendido', short: 'Sp', color: '#a07a3a' },
+  { name: 'Vulnerável', short: 'Vu', color: '#a04a4a' },
+]
+
+export const MARKERS: Record<MarkerKind, { name: string; color: string }> = {
+  acido: { name: 'Ácido', color: '#8fbf3a' },
+  fogo: { name: 'Fogo', color: '#e0652c' },
+  gelo: { name: 'Gelo', color: '#8ec8e8' },
+  armadilha: { name: 'Armadilha', color: '#d0453c' },
+  magia: { name: 'Área de magia', color: '#a07ad8' },
+  escuridao: { name: 'Escuridão', color: '#101010' },
+  outro: { name: 'Outro', color: '#e3dccb' },
+}
+
+/** PM de uma magia pelo círculo (1º a 5º). */
+export const spellCost = (circle: number) => [0, 1, 3, 6, 10, 15][Math.max(1, Math.min(5, Math.round(circle)))]
+
+export const ATTACK_SKILLS = ['Luta', 'Pontaria', 'Misticismo', 'Nenhuma']
+
+/** Bônus de ataque: perícia escolhida + bônus extra. */
+export const attackBonus = (c: Character, a: Attack) => (a.skill && a.skill !== 'Nenhuma' ? skillBonus(c, a.skill) : 0) + a.bonus
+
+/** Crítico em Tormenta 20 multiplica só os dados do dano: 1d8+4 ×3 vira 3d8+4. */
+export function multiplyDice(formula: string, mult: number) {
+  if (mult <= 1) return formula
+  return formula.replace(/(\d*)d(\d+|%)(?!\d)(?![kK])/g, (_m, n: string, sides: string) => `${(Number(n || 1)) * mult}d${sides}`)
+}
+
+export const newAttack = (): Attack => ({ id: uid('at_'), name: 'Novo ataque', skill: 'Luta', bonus: 0, damage: '1d6', crit: 20, mult: 2, type: '' })
+export const newPower = (): Power => ({ id: uid('po_'), name: 'Novo poder', cost: 0, text: '' })
+export const newSpell = (circle = 1): Spell => ({ id: uid('sp_'), name: 'Nova magia', circle, school: '', cost: spellCost(circle), exec: 'Padrão', range: '', text: '' })
+export const newItem = (): Item => ({ id: uid('it_'), name: 'Novo item', qty: 1, slots: 1, notes: '' })
+
+/** Espaços de carga em Tormenta 20: 10 + 2 × Força (mínimo 10, a conferir no livro). */
+export const carryLimit = (c: Character) => Math.max(10, 10 + 2 * c.attrs.for)
 
 /** PV/PM mostrados no token: os da ficha ligada, senão os do próprio token. */
 export function tokenBars(c: Campaign, t: Token) {

@@ -11,10 +11,34 @@ export type Session = {
   statusText?: string
   online: Id[] // jogadores conectados agora
   charId?: Id // ficha aberta na barra direita
+  hidden: boolean // rolagens ocultas (vale para o rolador e para a ficha)
+  volume: number // volume geral deste navegador (0 a 1)
+  audioBlocked: boolean // o navegador ainda não liberou o som (falta um clique)
   toasts: { id: number; text: string }[]
 }
 
-let s: Session = { role: null, me: '', campaign: null, assets: {}, status: 'idle', online: [], toasts: [] }
+const savedVolume = () => {
+  try {
+    const v = Number(localStorage.getItem('mesa-t20:volume') ?? '0.8')
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8
+  } catch {
+    return 0.8
+  }
+}
+
+let s: Session = {
+  role: null, me: '', campaign: null, assets: {}, status: 'idle', online: [], hidden: false,
+  volume: savedVolume(), audioBlocked: false, toasts: [],
+}
+
+export function setVolume(volume: number) {
+  setSession({ volume })
+  try {
+    localStorage.setItem('mesa-t20:volume', String(volume))
+  } catch {
+    /* ignora */
+  }
+}
 const subs = new Set<() => void>()
 const sub = (f: () => void) => {
   subs.add(f)

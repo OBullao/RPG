@@ -8,6 +8,7 @@ import { getSession, setSession, toast, useSession } from '../core/store'
 import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil } from './ui'
+import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 
 export default function Sheet() {
   const c = useSession((s) => s.campaign!)
@@ -98,7 +99,7 @@ function PickCharacter() {
   )
 }
 
-type Tab = 'status' | 'pericias'
+type Tab = 'status' | 'pericias' | 'combate' | 'magias' | 'mochila' | 'notas'
 
 function CharacterSheet({ ch }: { ch: Character }) {
   const c = useSession((s) => s.campaign!)
@@ -173,18 +174,22 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         )}
 
-        <div className="flex border-y border-tinta/30" role="tablist">
+        <div className="grid grid-cols-3 gap-px bg-tinta/25 border-y border-tinta/30" role="tablist">
           {(
             [
-              ['status', 'Status e atributos'],
+              ['status', 'Status'],
               ['pericias', 'Perícias'],
+              ['combate', 'Combate'],
+              ['magias', 'Magias'],
+              ['mochila', 'Mochila'],
+              ['notas', 'Notas'],
             ] as [Tab, string][]
           ).map(([t, label]) => (
             <button
               key={t}
               role="tab"
               aria-selected={tab === t}
-              className={`flex-1 py-2 text-sm ${tab === t ? 'bg-tinta text-papel' : 'hover:bg-tinta/10'}`}
+              className={`py-2 text-sm ${tab === t ? "bg-tinta text-papel" : "bg-papel hover:bg-[#cbbd9d]"}`}
               onClick={() => setTab(t)}
             >
               {label}
@@ -192,13 +197,22 @@ function CharacterSheet({ ch }: { ch: Character }) {
           ))}
         </div>
 
-        {tab === 'status' ? <StatusTab ch={ch} can={can} patch={patch} rollTest={rollTest} /> : <SkillsTab ch={ch} can={can} patch={patch} rollTest={rollTest} />}
+        {
+          {
+            status: <StatusTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+            pericias: <SkillsTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+            combate: <CombatTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+            magias: <SpellsTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+            mochila: <BagTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+            notas: <NotesTab ch={ch} can={can} patch={patch} rollTest={rollTest} />,
+          }[tab]
+        }
       </div>
     </div>
   )
 }
 
-type TabProps = {
+export type TabProps = {
   ch: Character
   can: (k: keyof Character) => boolean
   patch: (p: Partial<Character>) => void

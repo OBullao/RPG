@@ -30,6 +30,21 @@ export type Token = {
   bars: Bars // usado quando o token não está ligado a uma ficha
   controlledBy: Id[] // jogadores que podem mover (além do dono da ficha ligada)
   showBars: boolean // jogadores veem PV/PM?
+  conditions?: string[] // nomes de CONDITIONS (rules.ts)
+  layer?: 'gm' // Camada do Mestre: nunca sai do computador do Mestre
+}
+
+export type MarkerKind = 'acido' | 'fogo' | 'gelo' | 'armadilha' | 'magia' | 'escuridao' | 'outro'
+export type MarkerShape = 'circle' | 'square' | 'cone' | 'line'
+/** Marcador de chão. points = [x1, y1, x2, y2]: centro/origem e o ponto que define tamanho e direção. */
+export type Marker = {
+  id: Id
+  kind: MarkerKind
+  shape: MarkerShape
+  points: number[]
+  label?: string
+  owner?: Id // jogador que criou (pode mover e apagar); vazio = Mestre
+  layer?: 'gm'
 }
 
 export type FogOp = { mode: 'reveal' | 'hide'; kind: 'rect' | 'poly' | 'brush'; points: number[]; size?: number }
@@ -37,6 +52,11 @@ export type FogOp = { mode: 'reveal' | 'hide'; kind: 'rect' | 'poly' | 'brush'; 
 export type Attr = 'for' | 'des' | 'con' | 'int' | 'sab' | 'car'
 
 export type SkillState = { trained: boolean; other: number }
+
+export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string }
+export type Power = { id: Id; name: string; cost: number; text: string }
+export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string }
+export type Item = { id: Id; name: string; qty: number; slots: number; notes: string }
 
 export type Character = {
   id: Id
@@ -56,6 +76,12 @@ export type Character = {
   defenseBonus: number
   speed: number
   skills: Record<string, SkillState>
+  attacks: Attack[]
+  powers: Power[]
+  spells: Spell[]
+  items: Item[]
+  money: number // T$
+  notes: string // só o dono e o Mestre recebem
 }
 
 export type Roll = {
@@ -75,12 +101,31 @@ export type LogEntry = {
   label?: string
   roll?: Roll
   hidden?: boolean // rolagem oculta: só o Mestre vê
+  crit?: boolean // ataque que caiu na margem de ameaça
+  detail?: string // texto do poder ou da magia usada
 }
 
 export type InitEntry = { id: Id; name: string; value: number; tokenId?: Id }
 export type Initiative = { entries: InitEntry[]; turn: number; round: number }
 
 export type Player = { id: Id; name: string }
+
+/** O que os jogadores podem fazer (painel de permissões do Mestre). */
+export type Perms = { ping: boolean; ruler: boolean; markers: boolean; conditions: boolean; hiddenRolls: boolean }
+
+/** Pista: imagem e/ou texto que o Mestre mostra a todos ou a alguns jogadores. to vazio = todos. */
+export type Handout = { id: Id; title: string; text: string; image?: Id; to: Id[]; shown: boolean; at: number }
+
+export type Ambient = 'chuva' | 'vento' | 'fogueira' | 'caverna' | 'mar'
+export type Audio = {
+  track?: Id // música enviada pelo Mestre
+  trackName?: string
+  playing: boolean
+  volume: number
+  loop: boolean
+  startedAt: number // muda a cada "tocar do começo"
+  ambient: Partial<Record<Ambient, number>> // volume de cada som ambiente gerado no navegador
+}
 
 export type Campaign = {
   v: 1
@@ -89,12 +134,17 @@ export type Campaign = {
   name: string
   scene: Scene
   tokens: Record<Id, Token>
+  markers: Record<Id, Marker>
   fog: { enabled: boolean; ops: FogOp[] }
   characters: Record<Id, Character>
   players: Record<Id, Player>
   secrets?: Record<Id, string> // só no Mestre: segredo de cada jogador, para ninguém se passar por outro
   initiative: Initiative
   log: LogEntry[]
+  perms: Perms
+  handouts: Record<Id, Handout>
+  audio: Audio
+  gmNotes?: string // só no Mestre
 }
 
 export type Action =
@@ -103,6 +153,8 @@ export type Action =
   | { type: 'token/upsert'; token: Token }
   | { type: 'token/patch'; id: Id; patch: Partial<Token> }
   | { type: 'token/remove'; id: Id }
+  | { type: 'marker/upsert'; marker: Marker }
+  | { type: 'marker/remove'; id: Id }
   | { type: 'fog/op'; op: FogOp }
   | { type: 'fog/set'; fog: Campaign['fog'] }
   | { type: 'char/upsert'; char: Character }
@@ -111,3 +163,8 @@ export type Action =
   | { type: 'init/set'; initiative: Initiative }
   | { type: 'log/push'; entry: LogEntry }
   | { type: 'player/upsert'; player: Player; secret: string }
+  | { type: 'perms/set'; perms: Perms }
+  | { type: 'handout/upsert'; handout: Handout }
+  | { type: 'handout/remove'; id: Id }
+  | { type: 'audio/set'; audio: Audio }
+  | { type: 'gmNotes/set'; text: string }

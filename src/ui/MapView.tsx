@@ -1,18 +1,19 @@
 import Konva from 'konva'
 import { useEffect, useRef, useState } from 'react'
-import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text } from 'react-konva'
-import { hexCenter, metersText, pathCells, snapPoint } from '../core/grid'
+import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
+import { hexCenter, markerText, metersText, pathCells, snapMarker, snapPoint } from '../core/grid'
 import { dispatch, sendEvent } from '../core/net'
-import { GM, canMove } from '../core/reducer'
-import { tokenBars } from '../core/rules'
+import { GM, canEditMarker, canMove } from '../core/reducer'
+import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, useSession } from '../core/store'
-import type { FogOp, Grid, Id, Token } from '../core/types'
+import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fog'
+export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark'
 export type FogSettings = { mode: 'reveal' | 'hide'; kind: 'brush' | 'rect' | 'poly'; cells: number }
+export type MarkSettings = { kind: MarkerKind; shape: MarkerShape }
 export type View = { x: number; y: number; scale: number; w: number; h: number }
 
 /** Enquadramento atual do mapa, para criar tokens no centro da tela. */
@@ -23,6 +24,7 @@ export const viewCenter = () => {
 }
 
 const LAMP = '#e0a34a'
+const GM_LAYER = '#7fb4a4'
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 /** Tira pontos repetidos seguidos (sobram do duplo clique). */
 const dedupe = (p: number[]) => {
@@ -31,16 +33,19 @@ const dedupe = (p: number[]) => {
     if (out[out.length - 2] !== p[i] || out[out.length - 1] !== p[i + 1]) out.push(p[i], p[i + 1])
   return out
 }
+const CONDITION = Object.fromEntries(CONDITIONS.map((x) => [x.name, x]))
 
 type Props = {
   tool: Tool
   fog: FogSettings
+  mark: MarkSettings
+  gmLayer: boolean // o que o Mestre cria agora vai para a Camada do Mestre
   selected: Id | null
   onSelect: (id: Id | null) => void
   shareRuler: boolean
 }
 
-export default function MapView({ tool, fog, selected, onSelect, shareRuler }: Props) {
+export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, shareRuler }: Props) {
   const c = useSession((s) => s.campaign)!
   const me = useSession((s) => s.me)
   const assets = useSession((s) => s.assets)
@@ -55,6 +60,8 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
   const mapW = mapImg ? mapImg.width * c.scene.mapScale : 2100
   const mapH = mapImg ? mapImg.height * c.scene.mapScale : 1400
   viewport.current = { ...view, ...size }
+  const canPing = isGm || c.perms.ping
+  const canRuler = isGm || c.perms.ruler
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
@@ -100,6 +107,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
       if (e.type === 'keydown' && e.key === 'Escape') {
         setRuler(null)
         setDraft(null)
+        setMarkDraft(null)
       }
     }
     window.addEventListener('keydown', k)
@@ -112,6 +120,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
 
   const [ruler, setRuler] = useState<{ points: number[]; live: boolean } | null>(null)
   const [draft, setDraft] = useState<FogOp | null>(null)
+  const [markDraft, setMarkDraft] = useState<Marker | null>(null)
   const down = useRef<{ x: number; y: number } | null>(null)
   const drawing = useRef(false)
   const rel = () => stage.current!.getRelativePointerPosition()!
@@ -119,28 +128,43 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
   useEffect(() => {
     setRuler(null)
     setDraft(null)
+    setMarkDraft(null)
   }, [tool])
 
   // régua compartilhada com a mesa
   const lastRuler = useRef(0)
   useEffect(() => {
-    if (!shareRuler) return
+    if (!shareRuler || !canRuler) return
     const now = Date.now()
     if (ruler?.live && now - lastRuler.current < 80) return
     lastRuler.current = now
     sendEvent({ t: 'ruler', by: me, name: myName, points: ruler?.points ?? [] })
-  }, [ruler, shareRuler, me, myName])
+  }, [ruler, shareRuler, canRuler, me, myName])
 
   const commitFog = (op: FogOp) => {
     if (op.kind === 'poly' && op.points.length < 6) return
     dispatch({ type: 'fog/op', op: { ...op, points: op.points.map((n) => Math.round(n)) } })
   }
 
+  const ping = (x: number, y: number) => canPing && sendEvent({ t: 'ping', x, y, by: myName })
+
+  // toque longo no celular: ping
+  const longPress = useRef(0)
+  const cancelLong = () => clearTimeout(longPress.current)
+
   const onDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     const btn = 'button' in e.evt ? e.evt.button : 0
     if (btn !== 0 || space.current) return
     const p = rel()
-    if (('altKey' in e.evt && e.evt.altKey) || tool === 'ping') return sendEvent({ t: 'ping', x: p.x, y: p.y, by: myName })
+    if (('altKey' in e.evt && e.evt.altKey) || tool === 'ping') return void ping(p.x, p.y)
+    if ('touches' in e.evt && tool === 'select') {
+      down.current = p
+      cancelLong()
+      longPress.current = window.setTimeout(() => {
+        const q = stage.current?.getRelativePointerPosition()
+        if (q && Math.hypot(q.x - p.x, q.y - p.y) * view.scale < 12) ping(q.x, q.y)
+      }, 550)
+    }
     if (tool === 'ruler') {
       down.current = p
       if (!ruler?.live) setRuler({ points: [p.x, p.y, p.x, p.y], live: true })
@@ -150,13 +174,21 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
         drawing.current = true
         setDraft({ mode: fog.mode, kind: fog.kind, points: [p.x, p.y, p.x, p.y], size: fog.cells * g.size })
       }
+    } else if (tool === 'mark' && (isGm || c.perms.markers)) {
+      drawing.current = true
+      setMarkDraft({
+        id: uid('m_'), kind: mark.kind, shape: mark.shape, points: [p.x, p.y, p.x, p.y],
+        owner: isGm ? undefined : me, layer: isGm && (gmLayer || mark.kind === 'armadilha') ? 'gm' : undefined,
+      })
     } else if (tool === 'select' && e.target === stage.current) onSelect(null)
   }
 
   const onMove = () => {
     if (!stage.current?.getPointerPosition()) return
     const p = rel()
+    if (down.current && tool === 'select' && Math.hypot(p.x - down.current.x, p.y - down.current.y) * view.scale > 12) cancelLong()
     if (ruler?.live) setRuler((r) => r && { ...r, points: [...r.points.slice(0, -2), p.x, p.y] })
+    if (markDraft && drawing.current) setMarkDraft((m) => m && { ...m, points: [m.points[0], m.points[1], p.x, p.y] })
     if (!draft) return
     if (draft.kind === 'brush' && drawing.current) setDraft((d) => d && { ...d, points: [...d.points, p.x, p.y] })
     else if (draft.kind === 'rect' && drawing.current) setDraft((d) => d && { ...d, points: [d.points[0], d.points[1], p.x, p.y] })
@@ -164,16 +196,26 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
   }
 
   const onUp = () => {
+    cancelLong()
     if (tool === 'ruler' && ruler?.live && down.current) {
       const p = rel()
       const moved = Math.hypot(p.x - down.current.x, p.y - down.current.y) * view.scale > 6
       if (moved && ruler.points.length === 4) setRuler({ ...ruler, live: false }) // arrastou: régua reta
       else if (!moved) setRuler({ ...ruler, points: [...ruler.points, p.x, p.y] }) // clicou: novo ponto do caminho
-      down.current = null
     }
+    down.current = null
     if (draft && drawing.current) {
       commitFog(draft)
       setDraft(null)
+    }
+    if (markDraft && drawing.current) {
+      const pts = snapMarker(g, markDraft.shape, markDraft.points).map(Math.round)
+      const big = markDraft.shape === 'square' ? Math.abs(pts[2] - pts[0]) > 4 && Math.abs(pts[3] - pts[1]) > 4 : Math.hypot(pts[2] - pts[0], pts[3] - pts[1]) > 4
+      if (big) {
+        dispatch({ type: 'marker/upsert', marker: { ...markDraft, points: pts } })
+        onSelect(markDraft.id)
+      }
+      setMarkDraft(null)
     }
     drawing.current = false
   }
@@ -201,6 +243,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
   const onTouchMove = (e: Konva.KonvaEventObject<TouchEvent>) => {
     const t = e.evt.touches
     if (t.length !== 2) return onMove()
+    cancelLong()
     e.evt.preventDefault()
     stage.current!.stopDrag()
     const r = wrap.current!.getBoundingClientRect()
@@ -228,8 +271,9 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
 
   const activeTokenId = c.initiative.entries[c.initiative.turn]?.tokenId
   const tokens = Object.values(c.tokens).sort((a, b) => (a.id === selected ? 1 : b.id === selected ? -1 : b.size - a.size))
+  const markers = Object.values(c.markers)
   const fogFill = isGm ? '#0c1a16' : '#0a0a09'
-  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair' }[tool]
+  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair' }[tool]
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-abismo" style={{ cursor, touchAction: 'none' }}>
@@ -245,6 +289,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
           draggable
           onDragStart={(e) => {
             if (e.target !== stage.current) return
+            cancelLong()
             const ev = e.evt as MouseEvent | undefined
             const middle = !!ev && 'buttons' in ev && (ev.buttons & 4) !== 0
             if (tool !== 'select' && !space.current && !middle) stage.current!.stopDrag()
@@ -253,7 +298,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
           onDragEnd={(e) => e.target === stage.current && setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }))}
           onWheel={onWheel}
           onMouseDown={onDown}
-          onTouchStart={(e) => e.evt.touches.length === 1 && onDown(e)}
+          onTouchStart={(e) => (e.evt.touches.length === 1 ? onDown(e) : cancelLong())}
           onMouseMove={onMove}
           onTouchMove={onTouchMove}
           onMouseUp={onUp}
@@ -284,6 +329,28 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
           </Layer>
 
           <Layer>
+            {markers.map((m) => (
+              <MarkerNode
+                key={m.id}
+                m={m}
+                g={g}
+                scale={view.scale}
+                selected={m.id === selected}
+                draggable={tool === 'select' && canEditMarker(me, m)}
+                listening={tool === 'select'}
+                onDown={() => onSelect(m.id)}
+                onMoved={(dx, dy) => {
+                  const k = g.snap ? g.size : 1
+                  const [sx, sy] = [Math.round(dx / k) * k, Math.round(dy / k) * k]
+                  const p = m.points
+                  dispatch({ type: 'marker/upsert', marker: { ...m, points: [p[0] + sx, p[1] + sy, p[2] + sx, p[3] + sy].map(Math.round) } })
+                }}
+              />
+            ))}
+            {markDraft && <MarkerNode m={{ ...markDraft, points: snapMarker(g, markDraft.shape, markDraft.points) }} g={g} scale={view.scale} selected={false} draggable={false} listening={false} />}
+          </Layer>
+
+          <Layer>
             {tokens.map((t) => {
               const pos = drag?.id === t.id ? drag : t
               const movable = tool === 'select' && canMove(c, me, t)
@@ -304,6 +371,7 @@ export default function MapView({ tool, fog, selected, onSelect, shareRuler }: P
                   onDown={() => tool === 'select' && onSelect(t.id)}
                   onOpen={() => t.characterId && setSession({ charId: t.characterId })}
                   onDragMove={(x, y) => {
+                    cancelLong()
                     setDrag({ id: t.id, x, y })
                     if (Date.now() - lastSend.current > 60) {
                       lastSend.current = Date.now()
@@ -392,6 +460,99 @@ function FogShape({ op, fill }: { op: FogOp; fill: string }) {
   return <Line points={op.points} stroke={fill} strokeWidth={op.size ?? 100} lineCap="round" lineJoin="round" globalCompositeOperation={gco} />
 }
 
+/** Cone de Tormenta 20 desenhado com a largura final igual ao comprimento (~53°). */
+const CONE_ANGLE = (2 * Math.atan(0.5) * 180) / Math.PI
+
+type MarkerProps = {
+  m: Marker
+  g: Grid
+  scale: number
+  selected: boolean
+  draggable: boolean
+  listening: boolean
+  onDown?: () => void
+  onMoved?: (dx: number, dy: number) => void
+}
+
+function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMoved }: MarkerProps) {
+  const def = MARKERS[m.kind]
+  const [x1, y1, x2, y2] = m.points
+  const L = Math.hypot(x2 - x1, y2 - y1)
+  const dark = m.kind === 'escuridao'
+  const style = {
+    fill: def.color,
+    opacity: 1,
+    stroke: selected ? LAMP : m.layer === 'gm' ? GM_LAYER : dark ? '#6b6a61' : def.color,
+    strokeWidth: selected ? 3 : 2,
+    strokeScaleEnabled: false,
+    dash: m.layer === 'gm' || m.kind === 'armadilha' ? [8, 5] : undefined,
+  }
+  const fillOpacity = dark ? 0.82 : m.kind === 'armadilha' ? 0.22 : 0.32
+  let shape
+  let labelAt = [x1, y1]
+  if (m.shape === 'circle') {
+    shape = <Circle x={x1} y={y1} radius={L} {...style} fill={undefined} />
+    labelAt = [x1, y1]
+  } else if (m.shape === 'square') {
+    shape = <Rect x={Math.min(x1, x2)} y={Math.min(y1, y2)} width={Math.abs(x2 - x1)} height={Math.abs(y2 - y1)} {...style} fill={undefined} />
+    labelAt = [(x1 + x2) / 2, (y1 + y2) / 2]
+  } else if (m.shape === 'cone') {
+    const rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI - CONE_ANGLE / 2
+    shape = <Wedge x={x1} y={y1} radius={L} angle={CONE_ANGLE} rotation={rot} {...style} fill={undefined} />
+    labelAt = [x1 + (x2 - x1) * 0.6, y1 + (y2 - y1) * 0.6]
+  } else {
+    shape = <Line points={m.points} {...style} fill={undefined} />
+    labelAt = [(x1 + x2) / 2, (y1 + y2) / 2]
+  }
+  // preenchimento translúcido por baixo do contorno (a linha vira uma faixa de 1 quadrado)
+  const fill =
+    m.shape === 'line' ? (
+      <Line points={m.points} stroke={def.color} strokeWidth={g.size} opacity={fillOpacity} lineCap="butt" />
+    ) : m.shape === 'circle' ? (
+      <Circle x={x1} y={y1} radius={L} fill={def.color} opacity={fillOpacity} />
+    ) : m.shape === 'square' ? (
+      <Rect x={Math.min(x1, x2)} y={Math.min(y1, y2)} width={Math.abs(x2 - x1)} height={Math.abs(y2 - y1)} fill={def.color} opacity={fillOpacity} />
+    ) : (
+      <Wedge x={x1} y={y1} radius={L} angle={CONE_ANGLE} rotation={(Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI - CONE_ANGLE / 2} fill={def.color} opacity={fillOpacity} />
+    )
+  const text = `${m.label || def.name} · ${markerText(g, m.shape, m.points)}${m.layer === 'gm' ? ' · oculto' : ''}`
+  return (
+    <Group
+      draggable={draggable}
+      listening={listening}
+      onMouseDown={onDown}
+      onTouchStart={onDown}
+      onDragEnd={(e) => {
+        const dx = e.target.x(), dy = e.target.y()
+        e.target.position({ x: 0, y: 0 })
+        onMoved?.(dx, dy)
+      }}
+    >
+      {fill}
+      {shape}
+      {m.kind === 'armadilha' && (
+        <Group x={labelAt[0]} y={labelAt[1]} listening={false}>
+          <Line points={[-10, -10, 10, 10]} stroke={def.color} strokeWidth={3} strokeScaleEnabled={false} />
+          <Line points={[10, -10, -10, 10]} stroke={def.color} strokeWidth={3} strokeScaleEnabled={false} />
+        </Group>
+      )}
+      <Text
+        text={text}
+        x={labelAt[0] - 100 / scale}
+        y={labelAt[1] + (m.kind === 'armadilha' ? 14 : -7) / scale}
+        width={200 / scale}
+        align="center"
+        fontSize={12 / scale}
+        fill="#e3dccb"
+        shadowColor="#000"
+        shadowBlur={4}
+        shadowOpacity={1}
+        listening={false}
+      />
+    </Group>
+  )
+}
+
 function RulerShape({ points, color, label, scale }: { points: number[]; color: string; label: string; scale: number }) {
   if (points.length < 4) return null
   const n = points.length
@@ -457,6 +618,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
   const r = ((t.size * cell) / 2) * 0.92
   const side = image ? Math.min(image.width, image.height) : 0
   const crop = image ? { x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side } : undefined
+  const hidden = t.layer === 'gm'
   const bar = (yy: number, v: number, max: number, color: string) =>
     max > 0 && (
       <>
@@ -464,10 +626,16 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         <Rect x={-r} y={yy} width={r * 2 * clamp(v / max, 0, 1)} height={5} fill={color} />
       </>
     )
+  // condições: selos de duas letras numa fileira sobre o token
+  const conds = (t.conditions ?? []).map((n) => CONDITION[n]).filter(Boolean)
+  const shown = conds.slice(0, conds.length > 5 ? 4 : 5)
+  const badge = Math.max(r * 0.42, 11 / scale)
+  const rowW = (shown.length + (conds.length > shown.length ? 1 : 0)) * (badge + 2)
   return (
     <Group
       x={x}
       y={y}
+      opacity={hidden ? 0.6 : 1}
       draggable={draggable}
       onMouseDown={onDown}
       onTouchStart={onDown}
@@ -485,13 +653,38 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
           fillRadialGradientColorStops={[0, 'rgba(224,163,74,0.55)', 0.4, 'rgba(224,163,74,0.18)', 1, 'rgba(224,163,74,0)']}
         />
       )}
-      <Circle radius={r} fill="#24231f" stroke={selected ? LAMP : t.color} strokeWidth={selected ? 4 : 3} shadowColor="#000" shadowBlur={10} shadowOpacity={0.7} />
+      <Circle
+        radius={r}
+        fill="#24231f"
+        stroke={selected ? LAMP : hidden ? GM_LAYER : t.color}
+        strokeWidth={selected ? 4 : 3}
+        dash={hidden ? [6, 4] : undefined}
+        shadowColor="#000"
+        shadowBlur={10}
+        shadowOpacity={0.7}
+      />
       {image ? (
         <Group clipFunc={(ctx) => ctx.arc(0, 0, r - 2, 0, Math.PI * 2)}>
           <KImage image={image} x={-r} y={-r} width={r * 2} height={r * 2} crop={crop} />
         </Group>
       ) : (
         <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="Grenze Gotisch" fill="#e3dccb" listening={false} />
+      )}
+      {conds.length > 0 && (
+        <Group y={-r - badge * 0.55} x={-rowW / 2} listening={false}>
+          {shown.map((k, i) => (
+            <Group key={k.name} x={i * (badge + 2)}>
+              <Rect width={badge} height={badge} fill={k.color} stroke="#0a0a09" strokeWidth={1} strokeScaleEnabled={false} />
+              <Text text={k.short} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.55} fontStyle="bold" fill="#f3ecdb" />
+            </Group>
+          ))}
+          {conds.length > shown.length && (
+            <Group x={shown.length * (badge + 2)}>
+              <Rect width={badge} height={badge} fill="#24231f" stroke="#6b6a61" strokeWidth={1} strokeScaleEnabled={false} />
+              <Text text={`+${conds.length - shown.length}`} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.5} fill="#e3dccb" />
+            </Group>
+          )}
+        </Group>
       )}
       {showBars && (
         <Group y={r + 4} listening={false}>
@@ -500,7 +693,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         </Group>
       )}
       <Text
-        text={t.name}
+        text={hidden ? `${t.name} (oculto)` : t.name}
         x={-r * 2}
         y={r + (showBars ? 18 : 5)}
         width={r * 4}

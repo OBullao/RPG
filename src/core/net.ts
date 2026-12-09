@@ -5,9 +5,9 @@ import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
 import { saveAsset, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
-import { uid } from './rules'
+import { attackBonus, multiplyDice, sign, uid } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
-import type { Action, Campaign, Id, LogEntry } from './types'
+import type { Action, Campaign, Character, Id, LogEntry } from './types'
 
 const PREFIX = 'mesa-t20-'
 const env = import.meta.env
@@ -19,6 +19,8 @@ const PEER_OPTS: PeerOptions = env.VITE_PEER_HOST
 export type Intent =
   | { type: 'roll'; formula: string; label?: string; hidden?: boolean; init?: { name: string; tokenId?: Id } }
   | { type: 'chat'; text: string }
+  | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean }
+  | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean }
 
 type Msg =
   | { t: 'hello'; pid: Id; secret: string; name: string }
@@ -124,7 +126,7 @@ function onHostMsg(link: Link, m: Msg) {
     else send(link.conn, { t: 'error', text: 'Você não tem permissão para isso. Peça ao Mestre.' })
   } else if (m.t === 'intent') handleIntent(pid, m.i)
   else if (m.t === 'ev') {
-    const e = cleanEvent(m.e, pid, c.players[pid]?.name ?? 'Jogador')
+    const e = cleanEvent(m.e, pid, c.players[pid]?.name ?? 'Jogador', c)
     if (e) {
       emitLocal(e)
       relay(e, link)
@@ -134,9 +136,10 @@ function onHostMsg(link: Link, m: Msg) {
   }
 }
 
-function cleanEvent(e: Ev, pid: Id, name: string): Ev | null {
-  if (e?.t === 'ping' && Number.isFinite(e.x) && Number.isFinite(e.y)) return { t: 'ping', x: e.x, y: e.y, by: name }
-  if (e?.t === 'ruler' && Array.isArray(e.points) && e.points.length <= 400 && e.points.every(Number.isFinite))
+function cleanEvent(e: Ev, pid: Id, name: string, c: Campaign): Ev | null {
+  if (e?.t === 'ping' && c.perms.ping && Number.isFinite(e.x) && Number.isFinite(e.y)) return { t: 'ping', x: e.x, y: e.y, by: name }
+  // régua vazia sempre passa: é como o jogador apaga a dele
+  if (e?.t === 'ruler' && (c.perms.ruler || e.points?.length === 0) && Array.isArray(e.points) && e.points.length <= 400 && e.points.every(Number.isFinite))
     return { t: 'ruler', by: pid, name, points: e.points }
   return null
 }
@@ -191,6 +194,15 @@ function handleIntent(pid: Id, i: Intent) {
     if (text) push({ kind: 'chat', text })
     return
   }
+  // rolagem só para o Mestre: o Mestre pode tirar essa opção dos jogadores
+  if ('hidden' in i && i.hidden && pid !== GM && !c.perms.hiddenRolls) return reply(pid, 'O Mestre desligou as rolagens ocultas dos jogadores.')
+  const hidden = ('hidden' in i && !!i.hidden) || undefined
+  if (i.type === 'attack' || i.type === 'use') {
+    const ch = c.characters[i.charId]
+    if (!ch || (pid !== GM && ch.owner !== pid)) return
+    if (i.type === 'attack') return doAttack(pid, ch, i.attackId, !!hidden, push)
+    return doUse(pid, ch, i.kind, i.id, !!hidden, push)
+  }
   if (i.type !== 'roll') return
   let r
   try {
@@ -198,7 +210,7 @@ function handleIntent(pid: Id, i: Intent) {
   } catch (e) {
     return reply(pid, (e as Error).message)
   }
-  push({ kind: 'roll', roll: r, label: i.label ? String(i.label).slice(0, 60) : undefined, hidden: !!i.hidden || undefined })
+  push({ kind: 'roll', roll: r, label: i.label ? String(i.label).slice(0, 60) : undefined, hidden })
   if (i.init && typeof i.init.name === 'string') {
     const cur = getSession().campaign!
     let tokenId = i.init.tokenId
@@ -211,6 +223,45 @@ function handleIntent(pid: Id, i: Intent) {
     entries.sort((a, b) => b.value - a.value)
     hostDispatch({ type: 'init/set', initiative: { ...cur.initiative, entries, turn: Math.max(0, entries.findIndex((e) => e.id === activeId)) } })
   }
+}
+
+type Push = (e: Partial<LogEntry>) => void
+
+/** Ataque: teste com a perícia da ficha e, em seguida, o dano (dados multiplicados no crítico). */
+function doAttack(pid: Id, ch: Character, attackId: Id, hidden: boolean, push: Push) {
+  const a = ch.attacks.find((x) => x.id === attackId)
+  if (!a) return
+  let r
+  try {
+    r = roll(`1d20${sign(attackBonus(ch, a))}`)
+  } catch (e) {
+    return reply(pid, (e as Error).message)
+  }
+  const crit = r.nat !== undefined && r.nat >= Math.max(2, Math.min(20, a.crit))
+  push({ kind: 'roll', roll: r, label: `${ch.name}: ${a.name}`.slice(0, 60), hidden: hidden || undefined, crit: crit || undefined })
+  if (!a.damage.trim()) return
+  const mult = Math.max(2, Math.round(a.mult) || 2)
+  try {
+    const d = roll(crit ? multiplyDice(a.damage, mult) : a.damage)
+    const label = `${a.name}: dano${crit ? ` crítico ×${mult}` : ''}${a.type ? ` (${a.type})` : ''}`
+    push({ kind: 'roll', roll: { ...d, nat: undefined }, label: label.slice(0, 60), hidden: hidden || undefined })
+  } catch {
+    reply(pid, `O dano de "${a.name}" não é uma fórmula válida (use algo como 1d8+4).`)
+  }
+}
+
+/** Usar poder ou lançar magia: gasta os PM (temporários primeiro) e registra no log. */
+function doUse(pid: Id, ch: Character, kind: 'power' | 'spell', id: Id, hidden: boolean, push: Push) {
+  const x = kind === 'spell' ? ch.spells.find((s) => s.id === id) : ch.powers.find((p) => p.id === id)
+  if (!x) return
+  const cost = Math.max(0, Math.round(x.cost) || 0)
+  if (cost > 0) {
+    if (ch.pm + ch.pmTemp < cost) return reply(pid, `PM insuficientes: ${x.name} custa ${cost} PM e ${ch.name} tem ${ch.pm + ch.pmTemp}.`)
+    const fromTemp = Math.min(ch.pmTemp, cost)
+    hostDispatch({ type: 'char/patch', id: ch.id, patch: { pmTemp: ch.pmTemp - fromTemp, pm: ch.pm - (cost - fromTemp) } })
+  }
+  const what = kind === 'spell' ? `lança ${x.name}` : `usa ${x.name}`
+  push({ kind: 'system', text: `${ch.name} ${what}${cost ? ` (${cost} PM)` : ''}`.slice(0, 120), detail: x.text.slice(0, 1500) || undefined, hidden: hidden || undefined })
 }
 
 function reply(pid: Id, text: string) {
@@ -276,6 +327,13 @@ export function dispatch(a: Action) {
 }
 
 export function intent(i: Intent) {
+  if (i.type !== 'chat' && i.hidden === undefined) {
+    const s = getSession()
+    if (s.hidden && (isGm() || s.campaign?.perms.hiddenRolls)) {
+      i = { ...i, hidden: true }
+      if (!isGm()) toast('Rolagem enviada só ao Mestre.')
+    }
+  }
   if (isGm()) handleIntent(GM, i)
   else send(hostConn, { t: 'intent', i })
 }

@@ -17,12 +17,15 @@ Mesa virtual para sessões de **Tormenta 20**, com até 10 jogadores ao vivo. O 
 A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Configurar mesa → Exportar .json** para guardar uma cópia de segurança ou levar a campanha para outro computador.
 
 ### Atalhos no mapa
-- `V` mover · `R` régua · `P` ping · `N` névoa (Mestre)
+- `V` mover · `R` régua · `P` ping · `M` marcadores de chão · `N` névoa (Mestre) · `O` liga e desliga a Camada do Mestre
 - Rodinha do mouse: zoom. Arrastar o fundo (ferramenta Mover), barra de espaço + arrastar ou botão do meio: mover o mapa.
-- `Alt` + clique: ping em qualquer ferramenta. `Delete`: apaga o token selecionado (Mestre).
+- `Alt` + clique: ping em qualquer ferramenta. No celular: toque longo no mapa.
+- `Delete`: apaga o token (Mestre) ou o marcador selecionado.
 - Dois cliques num token: abre a ficha ligada a ele.
 
-## O que já funciona (etapa 1)
+## O que já funciona
+
+### Etapa 1
 - Sala com código e link de convite, reconexão automática e jogador reconhecido ao recarregar.
 - Mapa do PC com zoom e arraste, grade quadrada ou hexagonal (tamanho, cor, espessura, opacidade, deslocamento), opção de alinhar à grade.
 - Tokens com imagem, borda colorida e barras de PV/PM. O jogador só move os próprios tokens; o Mestre pode liberar outros.
@@ -35,9 +38,22 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - Ficha com status, atributos (edição Jogo do Ano: o número já é o bônus) e as 29 perícias com total calculado.
 - Ficha travada pelo Mestre: o jogador só altera PV/PM atuais.
 
-## Próximas etapas
-- **Etapa 2:** marcadores de chão (ácido, fogo, gelo, armadilha, áreas de magia), ícones de condição nos tokens, Camada do Mestre, ataques e poderes, magias por círculo, inventário, anotações e painel de permissões.
-- **Etapa 3:** áudio ambiente, envio de pistas (imagens e textos) e acabamento para celular.
+### Etapa 2
+- **Marcadores de chão:** ácido, fogo, gelo, armadilha, área de magia, escuridão e outro, em círculo, cone, linha ou quadrado, com o tamanho em metros. Alinham à grade. O jogador pode pôr os seus (se o Mestre deixar), mover e apagar.
+- **Condições** de Tormenta 20 nos tokens, com selos de duas letras. O jogador marca no próprio token, se o Mestre deixar.
+- **Camada do Mestre:** tokens e marcadores nela nunca saem do computador do Mestre. Armadilhas vão para ela sozinhas. Quem está nela também some da iniciativa dos jogadores.
+- **Névoa de verdade para tokens:** token ou marcador coberto pela névoa não é enviado aos jogadores (o próprio token de cada um, sim).
+- **Ataques:** teste com Luta, Pontaria ou Misticismo + bônus, dano rolado junto, margem de ameaça e multiplicador. No crítico, os dados do dano são multiplicados (1d8+4 ×3 vira 3d8+4).
+- **Poderes e magias por círculo:** usar ou lançar gasta os PM (temporários primeiro), recusa se faltar PM e registra no log com o texto que o jogador cadastrou.
+- **Mochila:** itens com quantidade e espaços, carga total, dinheiro (T$). Continua editável com a ficha travada.
+- **Notas:** do personagem (só o dono e o Mestre recebem) e Notas do Mestre (nunca saem do computador dele).
+- **Permissões:** o Mestre liga e desliga ping, régua, marcadores, condições e rolagem oculta dos jogadores, e escolhe quem move cada token numa tabela.
+- A opção de rolagem oculta agora vale também para as rolagens feitas pela ficha.
+
+### Etapa 3
+- **Som:** música enviada pelo Mestre (até 12 MB, com repetir, pausar e voltar ao começo) e ambientes gerados no próprio navegador (chuva, vento, fogueira, caverna e mar, misturáveis), sem pesar na conexão. Cada pessoa ajusta o próprio volume. Se o navegador bloquear o som, aparece o botão **Ativar som**.
+- **Pistas:** o Mestre prepara imagem e texto, guarda e mostra na hora certa, para todos ou só para alguns. A pista abre sozinha na tela de quem recebe e fica guardada na aba Pistas. Quem não está na lista nem recebe.
+- **Celular:** painéis em tela cheia, barra de baixo com Dados, Mapa, Ficha e Pistas, toque longo para ping, campos que não dão zoom no iPhone e opção de instalar na tela inicial.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
@@ -56,8 +72,16 @@ npm run build    # gera a pasta dist/ para publicar
 
 ## Bom saber
 - A conexão usa WebRTC com o servidor gratuito de salas do PeerJS. Algumas redes muito fechadas (empresa, escola) podem bloquear. Se o servidor gratuito ficar fora do ar, dá para usar um próprio: crie um arquivo `.env.local` com `VITE_PEER_HOST`, `VITE_PEER_PORT`, `VITE_PEER_PATH` e `VITE_PEER_SECURE`.
-- Na névoa, o que está coberto fica escondido só na tela. Para segredos de verdade (emboscadas, armadilhas), use fichas de NPC agora e a Camada do Mestre quando ela chegar na etapa 2: o que está lá nunca sai do computador do Mestre.
+- A névoa já não envia tokens nem marcadores cobertos. A imagem do mapa, porém, vai inteira: quem souber mexer no navegador consegue ver o desenho embaixo da névoa. Se o mapa em si for segredo, carregue a parte revelada aos poucos ou use pistas.
+- A Camada do Mestre, as Notas do Mestre, as fichas de NPC e as pistas não mostradas nunca saem do computador do Mestre.
 - Magias e poderes começam em branco: o texto dos livros pertence à editora, então cada jogador cadastra os seus.
+
+## Para conferir com o livro
+- Régua: diagonais alternam 1,5 m e 3 m (regra herdada do d20).
+- Cone: desenhado com a largura final igual ao comprimento (~53°).
+- Custo de magia: 1, 3, 6, 10 e 15 PM do 1º ao 5º círculo (dá para mudar em cada magia).
+- Carga: 10 espaços + 2 por ponto de Força.
+- Bônus de treino: +2, +4 e +6 conforme o nível.
 
 ## Para quem programa
 ```
@@ -67,7 +91,9 @@ src/core/   regras e estado, sem tela
   net.ts       conexão: o Mestre hospeda, valida e envia só as diferenças (diff.ts)
   dice.ts      rolador de fórmulas
   grid.ts      grade quadrada/hexagonal e distâncias
-  rules.ts     perícias e cálculos de Tormenta 20
+  rules.ts     perícias, condições, marcadores e cálculos de Tormenta 20
+  fog.ts       saber se um ponto está sob a névoa (para não enviar o que está coberto)
+  ambient.ts   sons ambiente gerados com Web Audio
   persist.ts   IndexedDB + exportar/importar .json
 src/ui/     telas em React; o mapa usa react-konva
 ```

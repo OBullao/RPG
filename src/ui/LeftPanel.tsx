@@ -3,7 +3,7 @@ import { isFormula } from '../core/dice'
 import { dispatch, intent } from '../core/net'
 import { GM } from '../core/reducer'
 import { sign, uid } from '../core/rules'
-import { toast, useSession } from '../core/store'
+import { setSession, toast, useSession } from '../core/store'
 import type { LogEntry, Roll } from '../core/types'
 import { Field, Sigil } from './ui'
 
@@ -132,7 +132,9 @@ function Log() {
       aria-label="Rolagens e mensagens"
     >
       {log.length === 0 && <p className="text-sm text-cinza">As rolagens e mensagens da mesa aparecem aqui.</p>}
-      {log.map((e) => (e.kind === 'roll' && e.roll ? <RollItem key={e.id} e={e} fresh={!seen.current!.has(e.id)} /> : <ChatItem key={e.id} e={e} />))}
+      {log.map((e) =>
+        e.kind === 'roll' && e.roll ? <RollItem key={e.id} e={e} fresh={!seen.current!.has(e.id)} /> : e.kind === 'system' ? <SystemItem key={e.id} e={e} /> : <ChatItem key={e.id} e={e} />,
+      )}
     </div>
   )
 }
@@ -142,6 +144,26 @@ function ChatItem({ e }: { e: LogEntry }) {
     <p className="text-sm break-words">
       <span className={e.authorId === GM ? 'text-lamparina font-bold' : 'font-bold'}>{e.author}</span> <span className="text-osso/90">{e.text}</span>
     </p>
+  )
+}
+
+/** Poder usado ou magia lançada: uma linha, com o texto da ficha para abrir. */
+function SystemItem({ e }: { e: LogEntry }) {
+  return (
+    <div className={`border-l-2 pl-2 text-sm ${e.hidden ? 'border-lodo' : 'border-eter'}`}>
+      {e.detail ? (
+        <details>
+          <summary className="cursor-pointer italic">
+            {e.text} {e.hidden && <span className="text-lodo-claro text-xs not-italic">Oculta</span>}
+          </summary>
+          <p className="whitespace-pre-wrap text-cinza mt-1">{e.detail}</p>
+        </details>
+      ) : (
+        <p className="italic">
+          {e.text} {e.hidden && <span className="text-lodo-claro text-xs not-italic">Oculta</span>}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -159,7 +181,7 @@ function RollItem({ e, fresh }: { e: LogEntry; fresh: boolean }) {
     }, 650)
     return () => (clearInterval(spin), clearTimeout(stop))
   }, [rolling, r.total])
-  const crit = !rolling && r.nat === 20
+  const crit = !rolling && (e.crit || r.nat === 20)
   const fail = !rolling && r.nat === 1
   return (
     <article className={`frame p-2 ${crit && fresh ? 'flare' : crit ? 'lit' : ''} ${e.hidden ? 'border-lodo' : ''}`}>
@@ -177,7 +199,7 @@ function RollItem({ e, fresh }: { e: LogEntry; fresh: boolean }) {
           {shown}
         </div>
       </div>
-      {crit && <p className="text-xs text-lamparina mt-1">20 natural</p>}
+      {crit && <p className="text-xs text-lamparina mt-1">{e.crit ? `Crítico (${r.nat} natural)` : '20 natural'}</p>}
       {fail && <p className="text-xs text-seiva-claro mt-1">1 natural</p>}
     </article>
   )
@@ -207,12 +229,10 @@ function Faces({ r, hide }: { r: Roll; hide: boolean }) {
 
 function Roller() {
   const isGm = useSession((s) => s.me === GM)
+  const allowHidden = useSession((s) => s.me === GM || !!s.campaign?.perms.hiddenRolls)
+  const hidden = useSession((s) => s.hidden)
   const [text, setText] = useState('')
-  const [hidden, setHidden] = useState(false)
-  const rollF = (formula: string) => {
-    intent({ type: 'roll', formula, hidden })
-    if (hidden && !isGm) toast('Rolagem enviada só ao Mestre.')
-  }
+  const rollF = (formula: string) => intent({ type: 'roll', formula })
   const submit = () => {
     const t = text.trim()
     if (!t) return
@@ -233,10 +253,12 @@ function Roller() {
         <input className="field" placeholder="Mensagem ou fórmula (1d20+5)" value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensagem ou fórmula de dados" />
         <button className="btn">Enviar</button>
       </form>
-      <label className="flex items-center gap-1.5 text-sm text-cinza mt-1.5">
-        <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-        {isGm ? 'Rolagem oculta (só você vê)' : 'Só o Mestre vê o resultado'}
-      </label>
+      {allowHidden && (
+        <label className="flex items-center gap-1.5 text-sm text-cinza mt-1.5">
+          <input type="checkbox" checked={hidden} onChange={(e) => setSession({ hidden: e.target.checked })} />
+          {isGm ? 'Rolagens ocultas (só você vê), também as da ficha' : 'Só o Mestre vê o resultado (também da ficha)'}
+        </label>
+      )}
     </div>
   )
 }

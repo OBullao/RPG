@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { startHost, startPlayer, stop } from '../core/net'
 import { loadAll, readFile, replaceAll } from '../core/persist'
 import { GM } from '../core/reducer'
-import { newCampaign } from '../core/rules'
+import { migrate, newCampaign } from '../core/rules'
 import { getSession, localMe, saveMe, setSession, toast, useSession } from '../core/store'
 import type { Campaign, Id } from '../core/types'
 import { pickFile } from '../core/image'
@@ -14,7 +14,8 @@ export function leaveTable() {
   setSession({ role: null, campaign: null, status: 'idle', statusText: undefined, online: [] })
 }
 
-function openAsGm(campaign: Campaign, assets: Record<Id, string>) {
+function openAsGm(saved: Campaign, assets: Record<Id, string>) {
+  const campaign = migrate(saved)
   setSession({ role: 'gm', me: GM, campaign, assets })
   history.replaceState(null, '', location.pathname)
   startHost(campaign.code)

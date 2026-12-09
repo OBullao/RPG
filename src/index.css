@@ -26,6 +26,10 @@
 /* base em camada para as classes de componente e utilitárias poderem sobrescrever */
 @layer base {
 html, body, #root { height: 100%; }
+#root { height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+/* no celular, campo com letra menor que 16px faz o iPhone dar zoom ao tocar */
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
 body {
   margin: 0;
   background: var(--color-abismo);
@@ -38,6 +42,8 @@ body {
 :focus-visible { outline: 2px solid var(--color-lamparina); outline-offset: 2px; }
 ::selection { background: #e0a34a55; }
 input, select, textarea, button { font: inherit; color: inherit; }
+::placeholder { color: var(--color-cinza); opacity: .55; }
+.paper ::placeholder { color: var(--color-tinta-clara); opacity: .7; }
 .num { font-variant-numeric: lining-nums tabular-nums; }
 h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-spacing: 0.01em; margin: 0; }
 }

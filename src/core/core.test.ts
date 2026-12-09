@@ -139,3 +139,153 @@ describe('grade', () => {
     expect(pathCells(h, [x2, y2, x, y])).toBe(3)
   })
 })
+
+import { fogged } from './fog'
+import { migrate, multiplyDice, spellCost } from './rules'
+import type { Campaign, Marker } from './types'
+
+describe('etapa 2: segredos que nem saem do Mestre', () => {
+  const setup = () => {
+    let c = newCampaign('Teste')
+    const mine = newCharacter('Ayla', 'p1')
+    const other = { ...newCharacter('Bruno', 'p2'), notes: 'segredo do Bruno' }
+    const tok = { ...newToken('Ayla', 35, 35), characterId: mine.id }
+    const orc = newToken('Orc', 500, 500)
+    const spy = { ...newToken('Espião', 700, 700), layer: 'gm' as const }
+    for (const ch of [mine, other]) c = reduce(c, { type: 'char/upsert', char: ch })
+    for (const t of [tok, orc, spy]) c = reduce(c, { type: 'token/upsert', token: t })
+    return { c, mine, other, tok, orc, spy }
+  }
+
+  it('token na Camada do Mestre não chega ao jogador, nem na iniciativa', () => {
+    let { c, spy, orc } = setup()
+    c = reduce(c, { type: 'init/set', initiative: { entries: [{ id: 'a', name: 'Espião', value: 20, tokenId: spy.id }, { id: 'b', name: 'Orc', value: 10, tokenId: orc.id }], turn: 0, round: 1 } })
+    const v = viewFor(c, 'p1')
+    expect(v.tokens[spy.id]).toBeUndefined()
+    expect(v.initiative.entries.map((e) => e.name)).toEqual(['Orc'])
+    expect(v.initiative.turn).toBe(-1) // vez do escondido: ninguém aceso
+    expect(viewFor(c, GM).tokens[spy.id]).toBeDefined()
+  })
+
+  it('token coberto pela névoa não é enviado; o próprio token sempre é', () => {
+    let { c, tok, orc } = setup()
+    c = reduce(c, { type: 'fog/set', fog: { enabled: true, ops: [] } })
+    let v = viewFor(c, 'p1')
+    expect(v.tokens[orc.id]).toBeUndefined()
+    expect(v.tokens[tok.id]).toBeDefined()
+    c = reduce(c, { type: 'fog/op', op: { mode: 'reveal', kind: 'rect', points: [400, 400, 600, 600] } })
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
+    c = reduce(c, { type: 'fog/op', op: { mode: 'hide', kind: 'brush', points: [480, 480, 520, 520], size: 60 } })
+    v = viewFor(c, 'p1')
+    expect(v.tokens[orc.id]).toBeUndefined()
+  })
+
+  it('névoa: polígono e pincel', () => {
+    const fog: Campaign['fog'] = { enabled: true, ops: [{ mode: 'reveal', kind: 'poly', points: [0, 0, 100, 0, 0, 100] }] }
+    expect(fogged(fog, 10, 10)).toBe(false)
+    expect(fogged(fog, 90, 90)).toBe(true)
+    expect(fogged({ enabled: true, ops: [{ mode: 'reveal', kind: 'brush', points: [0, 0, 100, 0], size: 20 }] }, 50, 9)).toBe(false)
+    expect(fogged({ enabled: false, ops: [] }, 50, 50)).toBe(false)
+  })
+
+  it('notas de outro jogador e do Mestre não chegam', () => {
+    let { c, other } = setup()
+    c = reduce(c, { type: 'gmNotes/set', text: 'o duque é o vilão' })
+    const v = viewFor(c, 'p1')
+    expect(v.characters[other.id].notes).toBe('')
+    expect(v.gmNotes).toBeUndefined()
+    expect(viewFor(c, 'p2').characters[other.id].notes).toBe('segredo do Bruno')
+  })
+
+  it('pista só para quem está na lista, e só depois de mostrada', () => {
+    let { c } = setup()
+    c = reduce(c, { type: 'handout/upsert', handout: { id: 'h1', title: 'Carta', text: 'x', to: ['p2'], shown: true, at: 1 } })
+    c = reduce(c, { type: 'handout/upsert', handout: { id: 'h2', title: 'Mapa', text: 'y', to: [], shown: false, at: 2 } })
+    expect(Object.keys(viewFor(c, 'p1').handouts)).toEqual([])
+    expect(Object.keys(viewFor(c, 'p2').handouts)).toEqual(['h1'])
+    c = reduce(c, { type: 'handout/upsert', handout: { ...c.handouts.h2, shown: true } })
+    expect(Object.keys(viewFor(c, 'p1').handouts)).toEqual(['h2'])
+  })
+})
+
+describe('etapa 2: permissões novas', () => {
+  const base = () => {
+    let c = newCampaign('Teste')
+    const mine = { ...newCharacter('Ayla', 'p1'), locked: true }
+    const tok = { ...newToken('Ayla', 0, 0), characterId: mine.id }
+    const orc = newToken('Orc', 0, 0)
+    c = reduce(c, { type: 'char/upsert', char: mine })
+    for (const t of [tok, orc]) c = reduce(c, { type: 'token/upsert', token: t })
+    return { c, mine, tok, orc }
+  }
+  const mk = (p: Partial<Marker> = {}): Marker => ({ id: 'm_abc', kind: 'fogo', shape: 'circle', points: [0, 0, 70, 0], owner: 'p1', ...p })
+
+  it('marcadores: jogador põe e apaga os seus; nunca na Camada do Mestre', () => {
+    let { c } = base()
+    expect(allowed(c, 'p1', { type: 'marker/upsert', marker: mk() })).toBe(true)
+    expect(allowed(c, 'p1', { type: 'marker/upsert', marker: mk({ owner: 'p2' }) })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'marker/upsert', marker: mk({ layer: 'gm' }) })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'marker/upsert', marker: mk({ kind: 'lava' as never }) })).toBe(false)
+    c = reduce(c, { type: 'marker/upsert', marker: mk() })
+    expect(allowed(c, 'p1', { type: 'marker/remove', id: 'm_abc' })).toBe(true)
+    expect(allowed(c, 'p2', { type: 'marker/remove', id: 'm_abc' })).toBe(false)
+    expect(allowed(c, 'p2', { type: 'marker/upsert', marker: mk({ owner: 'p2' }) })).toBe(false) // id de outro
+    c = reduce(c, { type: 'perms/set', perms: { ...c.perms, markers: false } })
+    expect(allowed(c, 'p1', { type: 'marker/upsert', marker: mk({ id: 'm_new' }) })).toBe(false)
+  })
+
+  it('condições: no próprio token, só nomes conhecidos, se o Mestre deixar', () => {
+    let { c, tok, orc } = base()
+    const cond = (id: string, conditions: string[]): Action => ({ type: 'token/patch', id, patch: { conditions } })
+    expect(allowed(c, 'p1', cond(tok.id, ['Caído', 'Sangrando']))).toBe(true)
+    expect(allowed(c, 'p1', cond(tok.id, ['Invencível']))).toBe(false)
+    expect(allowed(c, 'p1', cond(orc.id, ['Caído']))).toBe(false)
+    c = reduce(c, { type: 'perms/set', perms: { ...c.perms, conditions: false } })
+    expect(allowed(c, 'p1', cond(tok.id, ['Caído']))).toBe(false)
+  })
+
+  it('ficha travada: mochila, dinheiro e notas sim; ataques e magias não', () => {
+    const { c, mine } = base()
+    expect(allowed(c, 'p1', { type: 'char/patch', id: mine.id, patch: { items: [], money: 50, notes: 'oi' } })).toBe(true)
+    expect(allowed(c, 'p1', { type: 'char/patch', id: mine.id, patch: { attacks: [] } })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'char/patch', id: mine.id, patch: { spells: [] } })).toBe(false)
+  })
+
+  it('jogador nunca mexe em pista, som, permissões ou notas do Mestre', () => {
+    const { c } = base()
+    expect(allowed(c, 'p1', { type: 'handout/upsert', handout: { id: 'h', title: '', text: '', to: [], shown: true, at: 0 } })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'audio/set', audio: c.audio })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'perms/set', perms: c.perms })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'gmNotes/set', text: '' })).toBe(false)
+  })
+})
+
+describe('etapa 2: regras', () => {
+  it('crítico multiplica só os dados', () => {
+    expect(multiplyDice('1d8+4', 3)).toBe('3d8+4')
+    expect(multiplyDice('2d6+1d4+2', 2)).toBe('4d6+2d4+2')
+    expect(multiplyDice('d12', 2)).toBe('2d12')
+    expect(multiplyDice('1d8+4', 1)).toBe('1d8+4')
+  })
+  it('custo de magia por círculo', () => {
+    expect([1, 2, 3, 4, 5].map(spellCost)).toEqual([1, 3, 6, 10, 15])
+  })
+  it('campanha antiga ganha os campos novos sem perder nada', () => {
+    const old = newCampaign('Velha') as Partial<Campaign>
+    const ch = newCharacter('A') as Partial<ReturnType<typeof newCharacter>>
+    delete ch.attacks
+    delete ch.notes
+    delete old.markers
+    delete old.perms
+    delete old.handouts
+    delete old.audio
+    old.characters = { [ch.id!]: ch as never }
+    const m = migrate(old as Campaign)
+    expect(m.markers).toEqual({})
+    expect(m.perms.ping).toBe(true)
+    expect(m.audio.ambient).toEqual({})
+    expect(m.characters[ch.id!].attacks).toEqual([])
+    expect(m.characters[ch.id!].notes).toBe('')
+    expect(m.characters[ch.id!].name).toBe('A')
+  })
+})

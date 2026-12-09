@@ -1,0 +1,12 @@
+{
+  "name": "Mesa Tormenta",
+  "short_name": "Mesa",
+  "description": "Mesa virtual para Tormenta 20",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121311",
+  "theme_color": "#121311",
+  "lang": "pt-BR",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

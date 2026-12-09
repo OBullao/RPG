@@ -1,17 +1,22 @@
+import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
-import { sign, skillBonus } from '../core/rules'
+import { GM } from '../core/reducer'
+import { CONDITIONS, sign, skillBonus } from '../core/rules'
 import { toast, useSession } from '../core/store'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
 
-/** Painel do Mestre para o token selecionado. */
+/** Painel do token selecionado. O Mestre vê tudo; o jogador, só as condições do próprio token. */
 export default function TokenInspector({ id, onClose }: { id: Id; onClose: () => void }) {
   const c = useSession((s) => s.campaign!)
+  const isGm = useSession((s) => s.me === GM)
   const t = c.tokens[id]
+  if (!t) return null
   const patch = (p: Partial<Token>) => dispatch({ type: 'token/patch', id, patch: p })
   const ch = t.characterId ? c.characters[t.characterId] : undefined
   const players = Object.values(c.players)
+  const canCond = isGm || c.perms.conditions
 
   const changeImage = async () => {
     const f = await pickFile('image/png,image/jpeg,image/webp')
@@ -28,8 +33,19 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
   }
   const setBar = (k: keyof Bars, v: number) => patch({ bars: { ...t.bars, [k]: Math.round(v) } })
 
+  if (!isGm)
+    return (
+      <div className="frame absolute left-2 right-2 bottom-2 lg:right-auto lg:bottom-3 lg:left-14 lg:w-[320px] p-3 text-sm flex flex-col gap-2 max-h-[60%] overflow-y-auto z-10">
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg flex-1 truncate">{t.name}</h2>
+          <button className="btn px-2" onClick={onClose} aria-label="Fechar painel do token">×</button>
+        </div>
+        {canCond ? <Conditions t={t} onChange={(conditions) => patch({ conditions })} /> : <p className="text-cinza">O Mestre cuida das condições.</p>}
+      </div>
+    )
+
   return (
-    <div className="frame absolute left-3 bottom-14 lg:bottom-3 lg:left-14 w-[min(320px,calc(100%-24px))] p-3 text-sm flex flex-col gap-2 max-h-[70%] overflow-y-auto z-10">
+    <div className="frame absolute left-2 right-2 bottom-2 lg:right-auto lg:bottom-3 lg:left-14 lg:w-[340px] p-3 text-sm flex flex-col gap-2 max-h-[70%] overflow-y-auto z-10">
       <div className="flex items-center gap-2">
         <Field value={t.name} onCommit={(name) => patch({ name })} className="field gotica text-lg" aria-label="Nome do token" />
         <button className="btn px-2" onClick={onClose} aria-label="Fechar painel do token">×</button>
@@ -66,6 +82,11 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={t.showBars} onChange={(e) => patch({ showBars: e.target.checked })} /> Jogadores veem PV e PM
       </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={t.layer === 'gm'} onChange={(e) => patch({ layer: e.target.checked ? 'gm' : undefined })} />
+        Na Camada do Mestre (os jogadores não recebem)
+      </label>
+      <Conditions t={t} onChange={(conditions) => patch({ conditions })} />
       {players.length > 0 && (
         <fieldset>
           <legend className="label">Quem pode mover {ch?.owner ? `(além de ${c.players[ch.owner]?.name ?? 'dono da ficha'})` : ''}</legend>
@@ -88,6 +109,43 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         <button className="btn" onClick={toInitiative}>Rolar iniciativa</button>
         <button className="btn btn-danger" onClick={() => (dispatch({ type: 'token/remove', id }), onClose())}>Excluir token</button>
       </div>
+    </div>
+  )
+}
+
+function Conditions({ t, onChange }: { t: Token; onChange: (c: string[]) => void }) {
+  const cur = t.conditions ?? []
+  const [open, setOpen] = useState(cur.length > 0)
+  const toggle = (n: string) => onChange(cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n])
+  return (
+    <div>
+      <button className="label flex items-center gap-1 hover:text-osso" onClick={() => setOpen(!open)} aria-expanded={open}>
+        Condições {cur.length > 0 && <span className="text-lamparina">({cur.length})</span>} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {cur.length > 0 && !open && <p className="text-xs">{cur.join(', ')}</p>}
+      {open && (
+        <div className="flex flex-wrap gap-1">
+          {CONDITIONS.map((k) => {
+            const on = cur.includes(k.name)
+            return (
+              <button
+                key={k.name}
+                className={`border px-1.5 py-0.5 text-xs ${on ? 'text-osso' : 'border-ferro text-cinza hover:border-ferro-claro'}`}
+                style={on ? { background: k.color, borderColor: k.color } : undefined}
+                aria-pressed={on}
+                onClick={() => toggle(k.name)}
+              >
+                {k.name}
+              </button>
+            )
+          })}
+          {cur.length > 0 && (
+            <button className="border border-ferro px-1.5 py-0.5 text-xs text-seiva-claro" onClick={() => onChange([])}>
+              Limpar
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
