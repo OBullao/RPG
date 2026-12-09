@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { GM, asActive, viewFor } from '../core/reducer'
+import { GM, TOKEN_VIEW, asActive, viewFor, viewForToken } from '../core/reducer'
 import { getSession, useSession, type Session } from '../core/store'
 
 /** Campanha com o mapa que o Mestre está preparando no lugar do ao vivo (para jogadores, a de sempre). */
@@ -15,5 +15,5 @@ export function useEditCampaign() {
 export function useMapCampaign() {
   const c = useEditCampaign()
   const viewAs = useSession((s) => (s.me === GM ? s.viewAs : undefined))
-  return useMemo(() => (viewAs ? viewFor(c, viewAs) : c), [c, viewAs])
+  return useMemo(() => (!viewAs ? c : viewAs.startsWith(TOKEN_VIEW) ? viewForToken(c, viewAs.slice(TOKEN_VIEW.length)) : viewFor(c, viewAs)), [c, viewAs])
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
-import { GM, canRotate } from '../core/reducer'
+import { GM, TOKEN_VIEW, canRotate } from '../core/reducer'
 import { CONDITIONS, sign, skillBonus } from '../core/rules'
-import { toast, useSession } from '../core/store'
+import { setSession, toast, useSession } from '../core/store'
 import { DEFAULT_FACING, DEFAULT_VISION, visionRange } from '../core/vision'
 import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
@@ -160,6 +160,7 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
       <div className="flex flex-wrap gap-1">
         <button className="btn" onClick={changeImage} title="A imagem do token é só dele: não muda com o retrato da ficha">Trocar imagem do token</button>
         <button className="btn" onClick={toInitiative}>Rolar iniciativa</button>
+        <button className="btn" onClick={() => setSession({ viewAs: TOKEN_VIEW + id })} title="O mapa passa a mostrar só o que este token vê">Ver pelos olhos dele</button>
         <button className="btn btn-danger" onClick={() => (dispatch({ type: 'token/remove', id }), onClose())}>Excluir token</button>
       </div>
     </div>

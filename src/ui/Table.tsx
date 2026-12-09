@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch } from '../core/net'
-import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
+import { ALL, GM, TOKEN_VIEW, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { MARKERS, newToken } from '../core/rules'
 import { getSession, setSession, toast, useSession } from '../core/store'
 import { DEFAULT_FACING } from '../core/vision'
@@ -265,14 +265,16 @@ function MapBanner() {
   const c = useSession((s) => s.campaign!)
   const edit = useSession((s) => s.editScene)
   const viewAs = useSession((s) => s.viewAs)
+  const ec = useEditCampaign()
   const editing = edit && edit !== c.sceneId ? c.scenes[edit] : undefined
   if (!editing && !viewAs) return null
-  const who = viewAs === ALL ? 'todos os jogadores juntos' : playerLabel(c, viewAs ?? '')
+  const eyes = viewAs?.startsWith(TOKEN_VIEW) ? ec.tokens[viewAs.slice(TOKEN_VIEW.length)] : undefined
+  const who = viewAs === ALL ? 'todos os jogadores juntos' : eyes ? `os olhos de ${eyes.name}` : playerLabel(c, viewAs ?? '')
   return (
     <div className="absolute bottom-14 lg:bottom-3 left-1/2 -translate-x-1/2 z-10 flex flex-col gap-2 items-center w-[min(560px,calc(100%-24px))] pointer-events-none">
       {viewAs && (
         <div className="frame lit flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-sm pointer-events-auto" role="status">
-          <span>Você está vendo como <strong>{who}</strong>{editing ? ` no mapa “${editing.name}”` : ''}.</span>
+          <span>Você está vendo {eyes ? 'por' : 'como'} <strong>{who}</strong>{editing ? ` no mapa “${editing.name}”` : ''}.</span>
           <button className="btn min-h-7" onClick={() => setSession({ viewAs: undefined })}>Voltar à visão do Mestre</button>
         </div>
       )}
@@ -448,6 +450,7 @@ function ViewSelect() {
   const viewAs = useSession((s) => s.viewAs)
   const list = Object.values(c.players)
   const ordered = [...list.filter((p) => online.includes(p.id)), ...list.filter((p) => !online.includes(p.id))].slice(0, 10)
+  const tokens = Object.values(useEditCampaign().tokens).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }))
   const icon = (
     <svg viewBox="0 0 24 24" className="w-5 h-5 text-cinza shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <circle cx="9" cy="8" r="3.5" />
@@ -466,7 +469,7 @@ function ViewSelect() {
       {icon}
       <select
         className={`field min-h-8 py-0 w-auto max-w-52 text-sm ${viewAs ? 'lit text-lamparina' : ''}`}
-        value={viewAs ?? GM}
+        value={viewAs && (!viewAs.startsWith(TOKEN_VIEW) || tokens.some((t) => TOKEN_VIEW + t.id === viewAs)) ? viewAs : GM}
         onChange={(e) => setSession({ viewAs: e.target.value === GM ? undefined : e.target.value })}
         aria-label="Ver o mapa como"
       >
@@ -486,6 +489,16 @@ function ViewSelect() {
           )
         })}
         {list.length > 1 && <option value={ALL}>Todos os jogadores juntos</option>}
+        {tokens.length > 0 && (
+          <optgroup label="Pelos olhos de um token">
+            {tokens.map((t) => (
+              <option key={t.id} value={TOKEN_VIEW + t.id}>
+                {t.name}
+                {t.layer === 'gm' ? ' (oculto)' : ''}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </label>
   )

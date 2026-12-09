@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
 import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../core/grid'
 import { dispatch, sendEvent } from '../core/net'
-import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
+import { ALL, GM, TOKEN_VIEW, VIEWER, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
@@ -60,7 +60,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const realGm = me === GM
   const readOnly = realGm && !!viewAs // Mestre na visão de um jogador: só olha
   const isGm = realGm && !viewAs
-  const who = viewAs ?? me // de quem é o ponto de vista desenhado
+  const who = viewAs?.startsWith(TOKEN_VIEW) ? VIEWER : (viewAs ?? me) // de quem é o ponto de vista desenhado
   const myName = realGm ? 'Mestre' : c.players[me]?.name ?? 'Jogador'
   const g = c.scene.grid
   const wrap = useRef<HTMLDivElement>(null)
@@ -68,8 +68,10 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   const mapImg = useImage(c.scene.mapAsset ? assets[c.scene.mapAsset] : undefined)
-  const mapW = mapImg ? mapImg.width * c.scene.mapScale : 2100
-  const mapH = mapImg ? mapImg.height * c.scene.mapScale : 1400
+  const [mapDrag, setMapDrag] = useState<number | null>(null) // tamanho do mapa enquanto o Mestre arrasta o canto
+  const mapScale = mapDrag ?? c.scene.mapScale
+  const mapW = mapImg ? mapImg.width * mapScale : 2100
+  const mapH = mapImg ? mapImg.height * mapScale : 1400
   viewport.current = { ...view, ...size }
   const canPing = realGm || c.perms.ping
   const canRuler = realGm || c.perms.ruler
@@ -82,7 +84,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
 
   // enquadra o mapa quando ele muda
   const fitted = useRef('')
-  const fitKey = `${c.scene.mapAsset}|${mapW}|${mapH}`
+  const fitKey = `${c.sceneId}|${c.scene.mapAsset}|${!!mapImg}`
   const fit = () => {
     const k = Math.min(size.w / mapW, size.h / mapH) * 0.95
     setView({ scale: k, x: (size.w - mapW * k) / 2, y: (size.h - mapH * k) / 2 })
@@ -523,8 +525,19 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                 })}
           </Layer>
 
-          {(handle || (isGm && tool === 'wall')) && (
+          {(handle || (isGm && (tool === 'wall' || (tool === 'select' && mapImg)))) && (
             <Layer>
+              {isGm && mapImg && tool === 'select' && (
+                <MapResize
+                  imgW={mapImg.width}
+                  value={mapScale}
+                  scale={view.scale}
+                  onChange={(k, done) => {
+                    setMapDrag(done ? null : k)
+                    if (done && k !== c.scene.mapScale) dispatch({ type: 'scene/patch', patch: { mapScale: k } })
+                  }}
+                />
+              )}
               {isGm && tool === 'wall' && (
                 <>
                   {c.walls.map((w, i) => (
@@ -904,6 +917,45 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
 }
 
 /** Alça para girar o cone de visão do token selecionado. */
+/** Canto do mapa (Mestre): arrastar aumenta ou diminui o mapa sem deformar o desenho; o canto de cima à esquerda fica parado. */
+function MapResize({ imgW, value, scale, onChange }: { imgW: number; value: number; scale: number; onChange: (k: number, done: boolean) => void }) {
+  const [hover, setHover] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const at = (x: number) => clamp(Math.round((x / imgW) * 100) / 100, 0.1, 10)
+  const s = 1 / scale
+  const label = dragging ? `${Math.round(value * 100)}%` : hover ? 'Arraste: tamanho do mapa' : ''
+  const labelW = (label.length * 13 * 0.6 + 10) * s // fonte monoespaçada: dá para saber a largura
+  return (
+    <Group
+      x={imgW * value}
+      y={0}
+      draggable
+      onMouseEnter={(e) => (setHover(true), (e.target.getStage()!.container().style.cursor = 'nesw-resize'))}
+      onMouseLeave={(e) => (setHover(false), (e.target.getStage()!.container().style.cursor = ''))}
+      onDragStart={() => setDragging(true)}
+      onDragMove={(e) => {
+        const k = at(e.target.x())
+        e.target.position({ x: imgW * k, y: 0 })
+        onChange(k, false)
+      }}
+      onDragEnd={(e) => {
+        setDragging(false)
+        onChange(at(e.target.x()), true)
+      }}
+    >
+      <Line points={[-22 * s, 0, 0, 0, 0, 22 * s]} stroke="#0e1012" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
+      <Line points={[-22 * s, 0, 0, 0, 0, 22 * s]} stroke={LAMP} strokeWidth={4} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
+      <Circle radius={8 * s} fill={LAMP} stroke="#0e1012" strokeWidth={2} strokeScaleEnabled={false} hitStrokeWidth={18} />
+      {label && (
+        <Label x={-labelW - 14 * s} y={12 * s} listening={false}>
+          <Tag fill="#0e1012" stroke={LAMP} strokeWidth={1} strokeScaleEnabled={false} />
+          <Text text={label} fill="#e8e1d3" fontSize={13 * s} padding={5 * s} fontFamily="ui-monospace, monospace" />
+        </Label>
+      )}
+    </Group>
+  )
+}
+
 function RotateHandle({ t, facing, dist, scale, onRotate }: { t: Token; facing: number; dist: number; scale: number; onRotate: (facing: number, done: boolean) => void }) {
   const a = (facing * Math.PI) / 180
   const at = { x: t.x + Math.cos(a) * dist, y: t.y + Math.sin(a) * dist }

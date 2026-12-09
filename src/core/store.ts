@@ -16,7 +16,7 @@ export type Session = {
   audioBlocked: boolean // o navegador ainda não liberou o som (falta um clique)
   toasts: { id: number; text: string }[]
   editScene?: Id // Mestre preparando outro mapa (vazio = o ao vivo)
-  viewAs?: Id // Mestre vendo como um jogador (ou '*', todos)
+  viewAs?: Id // Mestre vendo como um jogador ('*': todos; 'tok:<id>': pelos olhos de um token)
   levelUpFor?: Id // ficha com a janela de subida de nível aberta
 }
 

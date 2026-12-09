@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isFormula, roll } from './dice'
 import { applyPatches, diff } from './diff'
-import { GM, allowed, reduce, viewFor } from './reducer'
+import { GM, allowed, reduce, viewFor, viewForToken } from './reducer'
 import { newCampaign, newCharacter, newToken, skillBonus } from './rules'
 import type { Action } from './types'
 
@@ -356,6 +356,11 @@ describe('cone de visão', () => {
     expect(Object.keys(viewFor(c, GM).tokens)).toHaveLength(4)
     expect(viewFor(c, EVERYONE).tokens[me.id]).toBeDefined()
     expect(viewFor(c, 'p2').tokens[me.id]).toBeUndefined() // p2 não tem olhos aqui
+    // Mestre pelos olhos do Lobo (oculto, cone estreito para a direita): vê a Ayla à frente; o Orc fica atrás da parede e o Ogro fora do cone
+    c = reduce(c, { type: 'token/upsert', token: { ...c.tokens[behind.id], facing: 0, layer: 'gm', vision: { angle: 60, range: 15 } } })
+    const eyes = viewForToken(c, behind.id)
+    expect(Object.keys(eyes.tokens).sort()).toEqual([behind.id, me.id].sort())
+    expect(eyes.walls).toHaveLength(0)
   })
   it('girar: quem move gira, a menos que o Mestre trave', () => {
     let c = newCampaign('x')

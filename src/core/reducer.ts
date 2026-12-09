@@ -270,6 +270,15 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   return { ...rest, scenes: NO_SCENES, walls: NO_WALLS, sight, explored: mine ? { [pid]: mine } : NO_EXPLORED, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden) }
 }
 
+/** Mestre olhando pelos olhos de um token só (até um inimigo oculto): o token vira do "observador" e o resto segue a visão do jogador. */
+export const VIEWER = '~olhos'
+export const TOKEN_VIEW = 'tok:'
+export function viewForToken(c: Campaign, id: Id): Campaign {
+  const t = c.tokens[id]
+  if (!t) return viewFor(c, VIEWER)
+  return viewFor({ ...c, tokens: { ...c.tokens, [id]: { ...t, controlledBy: [VIEWER], layer: undefined } } }, VIEWER)
+}
+
 /** Imagens e sons que essa versão da campanha usa (o Mestre envia cada um uma vez por jogador). */
 export function assetRefs(c: Campaign): Id[] {
   const ids = [

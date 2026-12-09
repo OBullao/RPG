@@ -107,6 +107,10 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - No alto da tela, o Mestre escolhe numa lista **Mestre (Arquiteto)** ou um jogador, que aparece com o nome do personagem e a classe, por exemplo "Kaelen (Arcanista)". A bolinha cheia ● quer dizer conectado, e a vazia ○ quer dizer fora da mesa. Ao escolher um jogador, o mapa passa a mostrar só o que ele vê. Para voltar, escolha "Mestre (Arquiteto)".
 - Quem não tem ficha aparece com o nome do token. Os slots vazios aparecem como "Slot N (Livre)".
 
+### Etapa 12: tamanho do mapa e olhos de um token
+- **Canto do mapa (Mestre):** com a ferramenta Mover, arraste a bolinha âmbar no canto de cima à direita do mapa para aumentar ou diminuir o mapa e ajustar aos tokens. O desenho não deforma, e o canto de cima à esquerda fica parado. O número também continua em Configurar mesa.
+- **Pelos olhos de um token:** no seletor do alto, o grupo "Pelos olhos de um token" lista todos os tokens do mapa, até inimigos ocultos. Também dá para usar o botão "Ver pelos olhos dele" no painel do token. O mapa mostra só o que aquele token vê.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
