@@ -57,9 +57,10 @@ export type Attr = 'for' | 'des' | 'con' | 'int' | 'sab' | 'car'
 
 export type SkillState = { trained: boolean; other: number }
 
-export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string }
-export type Power = { id: Id; name: string; cost: number; text: string }
-export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string }
+export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string }
+/** group 'raca': habilidade de raça ou origem; sem group: habilidade de classe ou poder. */
+export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca' }
+export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string }
 export type Item = { id: Id; name: string; qty: number; slots: number; notes: string }
 
 export type Character = {
@@ -88,6 +89,22 @@ export type Character = {
   notes: string // só o dono e o Mestre recebem
   visionRange?: number // alcance de visão em metros (cone do token ligado a esta ficha)
   darkvision?: boolean // visão no escuro
+  // cabeçalho da ficha oficial
+  race?: string
+  origin?: string
+  className?: string // classe(s)
+  deity?: string
+  size?: string
+  xp?: number
+  // defesa por partes: 10 + Des + armadura + escudo + outros (defenseBonus)
+  armorName?: string
+  armorBonus?: number
+  shieldName?: string
+  shieldBonus?: number
+  armorPenalty?: number // tirada das perícias marcadas (Acrobacia, Furtividade, Ladinagem)
+  proficiencies?: string
+  craftName?: string // Ofício (qual)
+  spellAttr?: Attr // atributo-chave das magias (para a CD)
 }
 
 export type Roll = {

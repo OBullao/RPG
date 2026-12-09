@@ -10,47 +10,56 @@ export const ATTRS: { key: Attr; name: string; short: string }[] = [
   { key: 'car', name: 'Carisma', short: 'Car' },
 ]
 
-export const SKILLS: { name: string; attr: Attr }[] = [
-  { name: 'Acrobacia', attr: 'des' },
-  { name: 'Adestramento', attr: 'car' },
+/** Perícias. trainedOnly: só pode usar treinado. armor: sofre penalidade de armadura. */
+export const SKILLS: { name: string; attr: Attr; trainedOnly?: boolean; armor?: boolean }[] = [
+  { name: 'Acrobacia', attr: 'des', armor: true },
+  { name: 'Adestramento', attr: 'car', trainedOnly: true },
   { name: 'Atletismo', attr: 'for' },
   { name: 'Atuação', attr: 'car' },
   { name: 'Cavalgar', attr: 'des' },
-  { name: 'Conhecimento', attr: 'int' },
+  { name: 'Conhecimento', attr: 'int', trainedOnly: true },
   { name: 'Cura', attr: 'sab' },
   { name: 'Diplomacia', attr: 'car' },
   { name: 'Enganação', attr: 'car' },
   { name: 'Fortitude', attr: 'con' },
-  { name: 'Furtividade', attr: 'des' },
-  { name: 'Guerra', attr: 'int' },
+  { name: 'Furtividade', attr: 'des', armor: true },
+  { name: 'Guerra', attr: 'int', trainedOnly: true },
   { name: 'Iniciativa', attr: 'des' },
   { name: 'Intimidação', attr: 'car' },
   { name: 'Intuição', attr: 'sab' },
   { name: 'Investigação', attr: 'int' },
-  { name: 'Jogatina', attr: 'car' },
-  { name: 'Ladinagem', attr: 'des' },
+  { name: 'Jogatina', attr: 'car', trainedOnly: true },
+  { name: 'Ladinagem', attr: 'des', trainedOnly: true, armor: true },
   { name: 'Luta', attr: 'for' },
-  { name: 'Misticismo', attr: 'int' },
-  { name: 'Nobreza', attr: 'int' },
-  { name: 'Ofício', attr: 'int' },
+  { name: 'Misticismo', attr: 'int', trainedOnly: true },
+  { name: 'Nobreza', attr: 'int', trainedOnly: true },
+  { name: 'Ofício', attr: 'int', trainedOnly: true },
   { name: 'Percepção', attr: 'sab' },
-  { name: 'Pilotagem', attr: 'des' },
+  { name: 'Pilotagem', attr: 'des', trainedOnly: true },
   { name: 'Pontaria', attr: 'des' },
   { name: 'Reflexos', attr: 'des' },
-  { name: 'Religião', attr: 'sab' },
+  { name: 'Religião', attr: 'sab', trainedOnly: true },
   { name: 'Sobrevivência', attr: 'sab' },
   { name: 'Vontade', attr: 'sab' },
 ]
 
 export const halfLevel = (c: Character) => Math.floor(c.level / 2)
 export const trainingBonus = (level: number) => (level >= 15 ? 6 : level >= 7 ? 4 : 2)
-export const defense = (c: Character) => 10 + c.attrs.des + c.defenseBonus
+export const defense = (c: Character) => 10 + c.attrs.des + (c.armorBonus ?? 0) + (c.shieldBonus ?? 0) + c.defenseBonus
+
+/** CD para resistir às magias e habilidades: 10 + metade do nível + atributo-chave. */
+export const spellDC = (c: Character) => 10 + halfLevel(c) + c.attrs[c.spellAttr ?? 'int']
+
+export const SIZES = ['Minúsculo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Colossal']
 
 export function skillBonus(c: Character, name: string) {
   const def = SKILLS.find((s) => s.name === name)
   const st = c.skills[name] ?? { trained: false, other: 0 }
-  return (def ? c.attrs[def.attr] : 0) + halfLevel(c) + (st.trained ? trainingBonus(c.level) : 0) + st.other
+  return (def ? c.attrs[def.attr] : 0) + halfLevel(c) + (st.trained ? trainingBonus(c.level) : 0) + st.other - (def?.armor ? c.armorPenalty ?? 0 : 0)
 }
+
+/** Perícia "somente treinada" sem treino não pode ser usada. */
+export const skillUsable = (c: Character, name: string) => !SKILLS.find((s) => s.name === name)?.trainedOnly || !!c.skills[name]?.trained
 
 export const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`)
 

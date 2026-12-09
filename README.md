@@ -75,6 +75,14 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Marcador de chão Névoa** (nuvem que esconde a área).
 - **Acabamento:** barras de rolagem de ferro, abas gravadas que acendem como lanterna, botões em placa de ferro, barras com rebites.
 
+### Etapa 6: ficha completa de Tormenta 20
+- **Cabeçalho:** raça, origem, classe, divindade, tamanho, experiência (XP) e o nome do jogador.
+- **Armadura e escudo:** nome e bônus de cada um na Defesa (10 + Des + armadura + escudo + outros), e penalidade de armadura, que sai sozinha de Acrobacia, Furtividade e Ladinagem.
+- **Perícias marcadas:** ✦ só treinada (sem treino não rola e mostra “—”) e ◆ sofre penalidade de armadura. Ofício com o nome do ofício.
+- **Proficiências e outras características**, em texto livre.
+- **Habilidades de raça e origem** separadas das **habilidades de classe e poderes**.
+- **Ataques** com alcance. **Magias** com alvo/área, duração e resistência, e a **CD de resistência** calculada (10 + metade do nível + atributo-chave escolhido).
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

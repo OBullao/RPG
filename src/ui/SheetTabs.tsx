@@ -1,8 +1,8 @@
 // Abas da ficha: combate (ataques e poderes), magias por círculo, mochila e notas.
 import { useState } from 'react'
 import { intent } from '../core/net'
-import { ATTACK_SKILLS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, sign, spellCost } from '../core/rules'
-import type { Attack, Item, Power, Spell } from '../core/types'
+import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, sign, spellCost, spellDC } from '../core/rules'
+import type { Attack, Attr, Item, Power, Spell } from '../core/types'
 import type { TabProps } from './Sheet'
 import { Field, TextArea } from './ui'
 
@@ -48,19 +48,33 @@ export function CombatTab({ ch, can, patch }: TabProps) {
         </div>
       </section>
 
-      <section>
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg">Poderes</h3>
-          {can('powers') && <button className="btn min-h-7 text-sm" onClick={() => pow.add(newPower())}>Novo poder</button>}
-        </div>
-        <p className="text-xs text-tinta-clara">Cadastre os seus. Usar gasta os PM e avisa a mesa.</p>
-        <div className="flex flex-col gap-2 mt-2">
-          {ch.powers.length === 0 && <Empty>Nenhum poder ainda.</Empty>}
-          {ch.powers.map((p) => (
-            <PowerRow key={p.id} p={p} editable={can('powers')} onChange={(x) => pow.set(p.id, x)} onRemove={() => pow.remove(p.id, p.name)} onUse={() => intent({ type: 'use', charId: ch.id, kind: 'power', id: p.id })} />
-          ))}
-        </div>
-      </section>
+      {(
+        [
+          ['raca', 'Habilidades de raça e origem', 'Nova habilidade', 'Nenhuma habilidade de raça ou origem ainda.'],
+          ['classe', 'Habilidades de classe e poderes', 'Novo poder', 'Nenhum poder ainda.'],
+        ] as const
+      ).map(([group, title, addLabel, empty]) => {
+        const list = ch.powers.filter((p) => (group === 'raca' ? p.group === 'raca' : p.group !== 'raca'))
+        return (
+          <section key={group}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg">{title}</h3>
+              {can('powers') && (
+                <button className="btn min-h-7 text-sm" onClick={() => pow.add(group === 'raca' ? { ...newPower(), name: 'Nova habilidade', group: 'raca' } : newPower())}>
+                  {addLabel}
+                </button>
+              )}
+            </div>
+            {group === 'classe' && <p className="text-xs text-tinta-clara">Cadastre os seus. Usar gasta os PM e avisa a mesa.</p>}
+            <div className="flex flex-col gap-2 mt-2">
+              {list.length === 0 && <Empty>{empty}</Empty>}
+              {list.map((p) => (
+                <PowerRow key={p.id} p={p} editable={can('powers')} onChange={(x) => pow.set(p.id, x)} onRemove={() => pow.remove(p.id, p.name)} onUse={() => intent({ type: 'use', charId: ch.id, kind: 'power', id: p.id })} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -77,7 +91,7 @@ function AttackRow({ a, bonus, editable, onChange, onRemove, onRoll }: { a: Atta
         <div className="flex-1 min-w-0">
           <div className="gotica text-lg leading-tight truncate">{a.name}</div>
           <div className="text-xs text-tinta-clara num truncate">
-            {a.damage || 'sem dano'} {a.type && `· ${a.type}`} · crítico {critText}
+            {[a.damage || 'sem dano', a.type, `crítico ${critText}`, a.range].filter(Boolean).join(', ')}
           </div>
         </div>
         {editable && <EditToggle open={edit} onClick={() => setEdit(!edit)} label={a.name} />}
@@ -107,6 +121,10 @@ function AttackRow({ a, bonus, editable, onChange, onRemove, onRoll }: { a: Atta
           <label className="col-span-3">
             <span className="label">Tipo</span>
             <Field value={a.type} onCommit={(type) => onChange({ type: type.trim() })} className="paper-field" placeholder="corte" />
+          </label>
+          <label className="col-span-6">
+            <span className="label">Alcance</span>
+            <Field value={a.range ?? ''} onCommit={(range) => onChange({ range: range.trim() })} className="paper-field" placeholder="corpo a corpo, curto, médio…" />
           </label>
           <label className="col-span-3">
             <span className="label">Margem de ameaça</span>
@@ -166,6 +184,20 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
   const circles = [1, 2, 3, 4, 5]
   return (
     <div className="p-4 flex flex-col gap-4">
+      <div className="flex items-end gap-3">
+        <label>
+          <span className="label">Atributo-chave das magias</span>
+          <select className="paper-field w-auto" value={ch.spellAttr ?? 'int'} onChange={(e) => patch({ spellAttr: e.target.value as Attr })} disabled={!can('spellAttr')}>
+            {ATTRS.map((a) => (
+              <option key={a.key} value={a.key}>{a.name}</option>
+            ))}
+          </select>
+        </label>
+        <div>
+          <span className="label">CD de resistência</span>
+          <span className="num text-2xl font-bold" title="10 + metade do nível + atributo-chave">{spellDC(ch)}</span>
+        </div>
+      </div>
       <p className="text-xs text-tinta-clara">
         Custo padrão por círculo: 1º 1 PM, 2º 3 PM, 3º 6 PM, 4º 10 PM, 5º 15 PM (dá para mudar em cada magia). Lançar gasta os PM e avisa a mesa.
       </p>
@@ -195,7 +227,7 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
 function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; editable: boolean; onChange: (x: Partial<Spell>) => void; onRemove: () => void; onCast: () => void }) {
   const [edit, setEdit] = useState(false)
   const [open, setOpen] = useState(false)
-  const info = [s.school, s.exec, s.range].filter(Boolean).join(' · ')
+  const info = [s.school, s.exec, s.range, s.area, s.duration, s.resist && `resistência: ${s.resist}`].filter(Boolean).join(', ')
   return (
     <div className="border border-tinta/40 p-2">
       <div className="flex items-center gap-2">
@@ -238,6 +270,18 @@ function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; edita
           <label className="col-span-3">
             <span className="label">Alcance</span>
             <Field value={s.range} onCommit={(range) => onChange({ range: range.trim() })} className="paper-field" />
+          </label>
+          <label className="col-span-2">
+            <span className="label">Alvo ou área</span>
+            <Field value={s.area ?? ''} onCommit={(area) => onChange({ area: area.trim() })} className="paper-field" />
+          </label>
+          <label className="col-span-2">
+            <span className="label">Duração</span>
+            <Field value={s.duration ?? ''} onCommit={(duration) => onChange({ duration: duration.trim() })} className="paper-field" />
+          </label>
+          <label className="col-span-2">
+            <span className="label">Resistência</span>
+            <Field value={s.resist ?? ''} onCommit={(resist) => onChange({ resist: resist.trim() })} className="paper-field" placeholder="Vontade anula" />
           </label>
           <label className="col-span-6">
             <span className="label">O que faz (com suas palavras)</span>

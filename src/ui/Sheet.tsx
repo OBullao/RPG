@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, trainingBonus } from '../core/rules'
+import { ATTRS, SIZES, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
-import { Field, Sigil } from './ui'
+import { Field, Sigil, TextArea } from './ui'
 import { useEditCampaign } from './useMap'
 import { DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
@@ -149,10 +149,12 @@ function CharacterSheet({ ch }: { ch: Character }) {
                 Nível <Field numeric value={ch.level} onCommit={(v) => patch({ level: Math.max(1, Math.min(20, Math.round(v))) })} disabled={!can('level')} className="paper-field num w-10 text-center" />
               </label>
               <span className="text-tinta-clara">metade do nível {sign(halfLevel(ch))}</span>
+              {ch.owner && c.players[ch.owner] && <span className="text-tinta-clara">Jogador: {c.players[ch.owner].name}</span>}
               {ch.locked && !isGm && <span className="text-tinta-clara">Ficha travada pelo Mestre</span>}
             </div>
           </div>
         </div>
+        <Identity ch={ch} can={can} patch={patch} />
 
         {isGm && (
           <div className="px-4 pb-3 flex flex-wrap gap-2 text-sm">
@@ -251,6 +253,71 @@ function Resource({ label, color, cur, max, temp, keys, can, patch }: TabProps &
   )
 }
 
+/** Cabeçalho da ficha oficial: raça, origem, classe, divindade, tamanho e experiência. */
+function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+  const text = (k: 'race' | 'origin' | 'className' | 'deity', label: string, ph: string) => (
+    <label>
+      <span className="label">{label}</span>
+      <Field value={ch[k] ?? ''} onCommit={(v) => patch({ [k]: v.trim() })} disabled={!can(k)} className="paper-field" placeholder={can(k) ? ph : ''} />
+    </label>
+  )
+  return (
+    <div className="px-4 pb-3 grid grid-cols-3 gap-x-3 gap-y-1 text-sm">
+      {text('race', 'Raça', 'humano')}
+      {text('origin', 'Origem', 'acólito')}
+      {text('className', 'Classe', 'guerreiro')}
+      {text('deity', 'Divindade', 'Khalmyr')}
+      <label>
+        <span className="label">Tamanho</span>
+        <select className="paper-field" value={ch.size ?? 'Médio'} onChange={(e) => patch({ size: e.target.value })} disabled={!can('size')}>
+          {SIZES.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span className="label">Experiência (XP)</span>
+        <Field numeric value={ch.xp ?? 0} onCommit={(v) => patch({ xp: Math.max(0, Math.round(v)) })} disabled={!can('xp')} className="paper-field num" />
+      </label>
+    </div>
+  )
+}
+
+/** Armadura e escudo, como na ficha oficial: bônus na Defesa e penalidade nas perícias marcadas. */
+function ArmorBlock({ ch, can, patch }: TabProps) {
+  const row = (nameKey: 'armorName' | 'shieldName', bonusKey: 'armorBonus' | 'shieldBonus', label: string, ph: string) => (
+    <div className="grid grid-cols-[1fr_4.5rem] gap-2">
+      <label>
+        <span className="label">{label}</span>
+        <Field value={ch[nameKey] ?? ''} onCommit={(v) => patch({ [nameKey]: v.trim() })} disabled={!can(nameKey)} className="paper-field" placeholder={can(nameKey) ? ph : '—'} />
+      </label>
+      <label>
+        <span className="label">Defesa</span>
+        <Field numeric value={ch[bonusKey] ?? 0} onCommit={(v) => patch({ [bonusKey]: Math.round(v) })} disabled={!can(bonusKey)} className="paper-field num text-center" />
+      </label>
+    </div>
+  )
+  return (
+    <div>
+      <span className="gotica text-lg">Armadura e escudo</span>
+      <div className="flex flex-col gap-1 mt-1">
+        {row('armorName', 'armorBonus', 'Armadura', 'couro batido')}
+        {row('shieldName', 'shieldBonus', 'Escudo', 'escudo leve')}
+        <div className="grid grid-cols-2 gap-2">
+          <label>
+            <span className="label">Outros bônus na Defesa</span>
+            <Field numeric value={ch.defenseBonus} onCommit={(v) => patch({ defenseBonus: Math.round(v) })} disabled={!can('defenseBonus')} className="paper-field num" />
+          </label>
+          <label>
+            <span className="label">Penalidade de armadura</span>
+            <Field numeric value={ch.armorPenalty ?? 0} onCommit={(v) => patch({ armorPenalty: Math.abs(Math.round(v)) })} disabled={!can('armorPenalty')} className="paper-field num" title="Tirada de Acrobacia, Furtividade e Ladinagem" />
+          </label>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Visão do personagem: alcance e visão no escuro. É o que define o tamanho do cone do token ligado a esta ficha. */
 function VisionBlock({ ch, can, patch }: TabProps) {
   const scene = useEditCampaign().scene
@@ -305,8 +372,9 @@ function StatusTab(props: TabProps) {
           <span className="label">Defesa</span>
           <div className="flex items-baseline gap-2">
             <span className="num text-3xl font-bold">{defense(ch)}</span>
-            <span className="text-sm text-tinta-clara">10 + Des {sign(ch.attrs.des)} +</span>
-            <Field numeric value={ch.defenseBonus} onCommit={(v) => patch({ defenseBonus: Math.round(v) })} disabled={!can('defenseBonus')} className="paper-field num w-10 text-center" aria-label="Bônus de Defesa (armadura, escudo e outros)" title="Armadura, escudo e outros" />
+            <span className="text-xs text-tinta-clara num">
+              10 + Des {sign(ch.attrs.des)} + arm. {ch.armorBonus ?? 0} + esc. {ch.shieldBonus ?? 0} + outros {ch.defenseBonus}
+            </span>
           </div>
         </div>
         <label>
@@ -315,7 +383,21 @@ function StatusTab(props: TabProps) {
         </label>
       </div>
 
+      <ArmorBlock {...props} />
+
       <VisionBlock {...props} />
+
+      <label>
+        <span className="gotica text-lg block">Proficiências e outras características</span>
+        <TextArea
+          value={ch.proficiencies ?? ''}
+          onCommit={(proficiencies) => patch({ proficiencies })}
+          disabled={!can('proficiencies')}
+          className="paper-field min-h-16 resize-y"
+          rows={2}
+          placeholder="Armas simples e marciais, armaduras leves, escudos…"
+        />
+      </label>
 
       <div>
         <span className="gotica text-lg">Atributos</span>
@@ -348,7 +430,8 @@ function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
   return (
     <div className="p-3">
       <p className="text-xs text-tinta-clara px-1 mb-2">
-        Total = atributo + metade do nível + treino ({sign(trainingBonus(ch.level))} se treinado) + outros. Toque no nome para rolar.
+        Total = atributo + metade do nível + treino ({sign(trainingBonus(ch.level))} se treinado) + outros
+        {ch.armorPenalty ? ` − penalidade de armadura (${ch.armorPenalty}) nas marcadas com ◆` : ''}. Toque no nome para rolar. ✦ = só treinada; ◆ = sofre penalidade de armadura.
       </p>
       <table className="w-full text-sm">
         <thead className="text-tinta-clara text-xs">
@@ -363,12 +446,24 @@ function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
           {SKILLS.map((s) => {
             const st = ch.skills[s.name] ?? { trained: false, other: 0 }
             const total = skillBonus(ch, s.name)
+            const usable = skillUsable(ch, s.name)
+            const label = s.name === 'Ofício' && ch.craftName ? `Ofício (${ch.craftName})` : s.name
             return (
               <tr key={s.name} className="border-t border-tinta/15">
                 <td className="py-0.5">
-                  <button className="text-left hover:underline underline-offset-2" onClick={() => rollTest(s.name, total, s.name === 'Iniciativa')}>
-                    {s.name} <span className="text-tinta-clara text-xs">{ATTRS.find((a) => a.key === s.attr)!.short}</span>
+                  <button
+                    className="text-left hover:underline underline-offset-2 disabled:no-underline disabled:opacity-60 disabled:cursor-not-allowed"
+                    onClick={() => rollTest(label, total, s.name === 'Iniciativa')}
+                    disabled={!usable}
+                    title={usable ? undefined : 'Só pode usar se for treinado'}
+                  >
+                    {label} <span className="text-tinta-clara text-xs">{ATTRS.find((a) => a.key === s.attr)!.short}</span>
+                    {s.trainedOnly && <span className="text-tinta-clara text-xs" aria-label="só treinada"> ✦</span>}
+                    {s.armor && <span className="text-tinta-clara text-xs" aria-label="sofre penalidade de armadura"> ◆</span>}
                   </button>
+                  {s.name === 'Ofício' && can('craftName') && (
+                    <Field value={ch.craftName ?? ''} onCommit={(craftName) => patch({ craftName: craftName.trim() })} className="paper-field text-xs min-h-6 w-full" placeholder="qual ofício? (ex: ferreiro)" aria-label="Qual ofício" />
+                  )}
                 </td>
                 <td className="text-center">
                   <input type="checkbox" checked={st.trained} onChange={(e) => set(s.name, { trained: e.target.checked })} disabled={!can('skills')} aria-label={`${s.name} treinada`} className="accent-tinta" />
@@ -376,7 +471,7 @@ function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
                 <td className="text-center">
                   <Field numeric value={st.other} onCommit={(v) => set(s.name, { other: Math.round(v) })} disabled={!can('skills')} className="paper-field num w-10 text-center" aria-label={`${s.name}: outros bônus`} />
                 </td>
-                <td className="text-right pr-1 num font-bold">{sign(total)}</td>
+                <td className="text-right pr-1 num font-bold">{usable ? sign(total) : <span title="Só pode usar se for treinado">—</span>}</td>
               </tr>
             )
           })}

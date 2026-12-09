@@ -408,3 +408,19 @@ describe('cone que dissolve a névoa', () => {
     expect(visionRange(c, t)).toBe(30)
   })
 })
+
+import { defense, skillUsable, spellDC } from './rules'
+describe('ficha completa de Tormenta 20', () => {
+  it('defesa por partes, penalidade de armadura, perícia só treinada e CD', () => {
+    const ch = { ...newCharacter('A'), level: 6, attrs: { for: 0, des: 2, con: 0, int: 4, sab: 1, car: 0 } }
+    Object.assign(ch, { armorBonus: 5, shieldBonus: 2, defenseBonus: 1, armorPenalty: 2, spellAttr: 'sab' })
+    expect(defense(ch)).toBe(10 + 2 + 5 + 2 + 1)
+    expect(skillBonus(ch, 'Acrobacia')).toBe(2 + 3 - 2) // penalidade de armadura
+    expect(skillBonus(ch, 'Pontaria')).toBe(2 + 3) // sem penalidade
+    expect(skillUsable(ch, 'Misticismo')).toBe(false)
+    ch.skills = { Misticismo: { trained: true, other: 0 } }
+    expect(skillUsable(ch, 'Misticismo')).toBe(true)
+    expect(skillUsable(ch, 'Percepção')).toBe(true)
+    expect(spellDC(ch)).toBe(10 + 3 + 1)
+  })
+})
