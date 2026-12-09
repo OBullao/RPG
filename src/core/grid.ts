@@ -1,0 +1,63 @@
+// Geometria da grade: quadrada ou hexagonal (pontas para cima). Distâncias em quadrados.
+import type { Grid } from './types'
+
+const R3 = Math.sqrt(3)
+
+function hexRound(q: number, r: number): [number, number] {
+  const s = -q - r
+  let rq = Math.round(q), rr = Math.round(r)
+  const rs = Math.round(s)
+  const dq = Math.abs(rq - q), dr = Math.abs(rr - r), ds = Math.abs(rs - s)
+  if (dq > dr && dq > ds) rq = -rr - rs
+  else if (dr > ds) rr = -rq - rs
+  return [rq, rr]
+}
+
+/** Célula do ponto: [coluna, linha] na quadrada, [q, r] axial na hexagonal. */
+export function cellOf(g: Grid, x: number, y: number): [number, number] {
+  const px = x - g.offsetX, py = y - g.offsetY
+  if (g.type === 'square') return [Math.floor(px / g.size), Math.floor(py / g.size)]
+  const R = g.size / R3
+  const r = py / (1.5 * R)
+  return hexRound(px / g.size - r / 2, r)
+}
+
+export function hexCenter(g: Grid, q: number, r: number): [number, number] {
+  const R = g.size / R3
+  return [g.offsetX + g.size * (q + r / 2), g.offsetY + 1.5 * R * r]
+}
+
+/** Alinha à grade. Tokens de tamanho par ficam no cruzamento das linhas. */
+export function snapPoint(g: Grid, x: number, y: number, cells = 1): [number, number] {
+  if (g.type === 'hex') {
+    const [q, r] = cellOf(g, x, y)
+    return hexCenter(g, q, r)
+  }
+  const s = g.size
+  const shift = cells % 2 === 0 ? 0 : s / 2
+  return [Math.round((x - g.offsetX - shift) / s) * s + shift + g.offsetX, Math.round((y - g.offsetY - shift) / s) * s + shift + g.offsetY]
+}
+
+/**
+ * Quadrados percorridos num caminho [x0,y0,x1,y1,...].
+ * Na quadrada, diagonais alternam 1 e 2 quadrados (1,5 m e 3 m), contando ao longo do caminho todo.
+ */
+export function pathCells(g: Grid, pts: number[]): number {
+  let total = 0, diagonals = 0
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    const [a1, b1] = cellOf(g, pts[i - 2], pts[i - 1])
+    const [a2, b2] = cellOf(g, pts[i], pts[i + 1])
+    if (g.type === 'hex') {
+      const dq = a2 - a1, dr = b2 - b1
+      total += (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2
+      continue
+    }
+    const dx = Math.abs(a2 - a1), dy = Math.abs(b2 - b1)
+    const d = Math.min(dx, dy)
+    total += Math.max(dx, dy) + Math.floor((diagonals + d) / 2) - Math.floor(diagonals / 2)
+    diagonals += d
+  }
+  return total
+}
+
+export const metersText = (cells: number, g: Grid) => `${(cells * g.meters).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m (${cells} ${cells === 1 ? 'quadrado' : 'quadrados'})`

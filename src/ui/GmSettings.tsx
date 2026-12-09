@@ -1,0 +1,172 @@
+import { useEffect } from 'react'
+import { compressImage, pickFile } from '../core/image'
+import { addAsset, dispatch, replaceCampaign } from '../core/net'
+import { leaveTable } from './Lobby'
+import { exportFile, readFile, replaceAll } from '../core/persist'
+import { getSession, toast, useSession } from '../core/store'
+import type { Grid } from '../core/types'
+import { Field, Sigil } from './ui'
+
+/** Gaveta do Mestre: mapa, grade, campanha e jogadores. */
+export default function GmSettings({ onClose }: { onClose: () => void }) {
+  const c = useSession((s) => s.campaign!)
+  const online = useSession((s) => s.online)
+  const g = c.scene.grid
+  const setGrid = (p: Partial<Grid>) => dispatch({ type: 'scene/patch', patch: { grid: { ...g, ...p } } })
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+
+  const loadMap = async () => {
+    const f = await pickFile('image/png,image/jpeg,image/webp')
+    if (!f) return
+    toast('Preparando o mapa…')
+    try {
+      dispatch({ type: 'scene/patch', patch: { mapAsset: addAsset(await compressImage(f, 4096)), mapScale: 1 } })
+      toast('Mapa carregado.')
+    } catch (e) {
+      toast((e as Error).message)
+    }
+  }
+
+  const importJson = async () => {
+    const f = await pickFile('.json,application/json')
+    if (!f) return
+    try {
+      const { campaign, assets } = await readFile(f)
+      if (!confirm(`Trocar "${c.name}" por "${campaign.name}"? Exporte antes se quiser guardar a atual.`)) return
+      const next = { ...campaign, code: c.code } // mesmo código: quem está na sala continua
+      await replaceAll(next, assets)
+      replaceCampaign(next, assets)
+      toast('Campanha importada.')
+    } catch (e) {
+      toast((e as Error).message)
+    }
+  }
+
+  const leave = () => {
+    if (!confirm('Fechar a mesa? Os jogadores perdem a conexão até você abrir de novo. A campanha continua salva.')) return
+    leaveTable()
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/50" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configurar mesa"
+        className="frame w-[min(400px,100vw)] h-full overflow-y-auto p-5 flex flex-col gap-4 pillars"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center">
+          <h2 className="text-2xl flex-1">Configurar mesa</h2>
+          <button className="btn px-3" onClick={onClose} aria-label="Fechar">×</button>
+        </div>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-lg">Mapa</h3>
+          <div className="flex gap-2">
+            <button className="btn btn-lamp flex-1" onClick={loadMap}>{c.scene.mapAsset ? 'Trocar mapa' : 'Carregar mapa'}</button>
+            {c.scene.mapAsset && <button className="btn" onClick={() => dispatch({ type: 'scene/patch', patch: { mapAsset: undefined } })}>Tirar</button>}
+          </div>
+          <label>
+            <span className="label">Escala do mapa (1 = tamanho original)</span>
+            <Field numeric value={c.scene.mapScale} onCommit={(v) => v > 0 && dispatch({ type: 'scene/patch', patch: { mapScale: v } })} />
+          </label>
+        </section>
+
+        <Sigil variant={0} />
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-lg">Grade</h3>
+          <div className="flex gap-1">
+            {(['square', 'hex'] as const).map((t) => (
+              <button key={t} className="btn flex-1" aria-pressed={g.type === t} onClick={() => setGrid({ type: t })}>
+                {t === 'square' ? 'Quadrada' : 'Hexagonal'}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={g.show} onChange={(e) => setGrid({ show: e.target.checked })} /> Mostrar grade</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={g.snap} onChange={(e) => setGrid({ snap: e.target.checked })} /> Alinhar tokens à grade</label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label>
+              <span className="label">Tamanho do quadrado (px)</span>
+              <Field numeric value={g.size} onCommit={(v) => v >= 10 && setGrid({ size: v })} />
+            </label>
+            <label>
+              <span className="label">Metros por quadrado</span>
+              <Field numeric value={g.meters} onCommit={(v) => v > 0 && setGrid({ meters: v })} />
+            </label>
+            <label>
+              <span className="label">Deslocar grade, horizontal</span>
+              <Field numeric value={g.offsetX} onCommit={(v) => setGrid({ offsetX: v })} />
+            </label>
+            <label>
+              <span className="label">Deslocar grade, vertical</span>
+              <Field numeric value={g.offsetY} onCommit={(v) => setGrid({ offsetY: v })} />
+            </label>
+            <label>
+              <span className="label">Cor</span>
+              <input type="color" className="field p-0.5" value={g.color} onChange={(e) => setGrid({ color: e.target.value })} />
+            </label>
+            <label>
+              <span className="label">Espessura</span>
+              <Field numeric value={g.width} onCommit={(v) => v > 0 && setGrid({ width: v })} />
+            </label>
+          </div>
+          <label>
+            <span className="label">Opacidade</span>
+            <input type="range" className="w-full" min={0.05} max={1} step={0.05} value={g.opacity} onChange={(e) => setGrid({ opacity: Number(e.target.value) })} />
+          </label>
+          <p className="text-xs text-cinza">Dica: ajuste o tamanho e o deslocamento até a grade bater com os quadrados desenhados no mapa.</p>
+        </section>
+
+        <Sigil variant={1} />
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-lg">Jogadores</h3>
+          {Object.values(c.players).length === 0 ? (
+            <p className="text-sm text-cinza">Ninguém entrou ainda. Use “Copiar convite” na barra de cima.</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {Object.values(c.players).map((p) => {
+                const chars = Object.values(c.characters).filter((ch) => ch.owner === p.id)
+                return (
+                  <li key={p.id} className="flex items-center gap-2 text-sm">
+                    <span className={`w-2 h-2 ${online.includes(p.id) ? 'bg-lamparina' : 'bg-ferro'}`} aria-hidden="true" />
+                    <span className="font-bold">{p.name}</span>
+                    <span className="text-cinza truncate">{chars.map((ch) => ch.name).join(', ') || 'sem ficha'}</span>
+                    <span className="sr-only">{online.includes(p.id) ? 'conectado' : 'desconectado'}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        <Sigil variant={2} />
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-lg">Campanha</h3>
+          <label>
+            <span className="label">Nome</span>
+            <Field value={c.name} onCommit={(name) => name.trim() && dispatch({ type: 'campaign/patch', patch: { name: name.trim() } })} />
+          </label>
+          <p className="text-sm text-cinza">
+            Código da sala: <span className="num tracking-widest text-osso">{c.code}</span>. Tudo é salvo sozinho neste navegador.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn" onClick={() => exportFile(getSession().campaign!, getSession().assets)}>Exportar .json</button>
+            <button className="btn" onClick={importJson}>Importar .json</button>
+          </div>
+          <button className="btn btn-danger" onClick={leave}>Fechar mesa</button>
+        </section>
+      </div>
+    </div>
+  )
+}

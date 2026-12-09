@@ -1,0 +1,74 @@
+# Mesa Tormenta
+
+Mesa virtual para sessões de **Tormenta 20**, com até 10 jogadores ao vivo. O navegador do Mestre funciona como a sala, então não há servidor para pagar nem manter.
+
+## Como jogar
+
+**Mestre**
+1. Abra o site e clique em **Criar mesa**.
+2. Em **Configurar mesa**, carregue o mapa e ajuste a grade.
+3. Clique em **Copiar convite** e mande o link para os jogadores.
+4. Deixe essa aba aberta durante a sessão. A mesa só existe enquanto ela estiver aberta.
+
+**Jogador**
+1. Abra o link do convite, digite seu nome e clique em **Entrar na mesa**.
+2. Escolha uma ficha pronta ou crie a sua.
+
+A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Configurar mesa → Exportar .json** para guardar uma cópia de segurança ou levar a campanha para outro computador.
+
+### Atalhos no mapa
+- `V` mover · `R` régua · `P` ping · `N` névoa (Mestre)
+- Rodinha do mouse: zoom. Arrastar o fundo (ferramenta Mover), barra de espaço + arrastar ou botão do meio: mover o mapa.
+- `Alt` + clique: ping em qualquer ferramenta. `Delete`: apaga o token selecionado (Mestre).
+- Dois cliques num token: abre a ficha ligada a ele.
+
+## O que já funciona (etapa 1)
+- Sala com código e link de convite, reconexão automática e jogador reconhecido ao recarregar.
+- Mapa do PC com zoom e arraste, grade quadrada ou hexagonal (tamanho, cor, espessura, opacidade, deslocamento), opção de alinhar à grade.
+- Tokens com imagem, borda colorida e barras de PV/PM. O jogador só move os próprios tokens; o Mestre pode liberar outros.
+- Névoa de guerra do Mestre (pincel, retângulo e polígono; revelar e ocultar). Para os jogadores ela é opaca; para o Mestre, semitransparente.
+- Régua em metros (1,5 m por quadrado, ajustável). Diagonais alternam 1,5 m e 3 m. Funciona em linha reta ou ponto a ponto e pode ser mostrada à mesa.
+- Ping no mapa.
+- Rolador de dados com fórmulas (`1d20+12`, `4d8+6`, `2d20kh1+9`, `d%`), animação, destaque de 20 natural e 1 natural, e rolagem oculta.
+- Log de rolagens e chat no mesmo lugar.
+- Iniciativa em ordem, com próximo turno, contador de rodadas e luz no combatente ativo.
+- Ficha com status, atributos (edição Jogo do Ano: o número já é o bônus) e as 29 perícias com total calculado.
+- Ficha travada pelo Mestre: o jogador só altera PV/PM atuais.
+
+## Próximas etapas
+- **Etapa 2:** marcadores de chão (ácido, fogo, gelo, armadilha, áreas de magia), ícones de condição nos tokens, Camada do Mestre, ataques e poderes, magias por círculo, inventário, anotações e painel de permissões.
+- **Etapa 3:** áudio ambiente, envio de pistas (imagens e textos) e acabamento para celular.
+
+## Rodar no seu computador
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
+
+```bash
+npm install
+npm run dev      # abre em http://localhost:5173
+npm test         # testes das regras, dados, permissões e grade
+npm run build    # gera a pasta dist/ para publicar
+```
+
+## Publicar de graça
+**GitHub Pages (automático):** no repositório, abra *Settings → Pages* e, em *Source*, escolha **GitHub Actions**. A partir daí, cada envio para o branch `main` publica o site em `https://<seu-usuário>.github.io/<repositório>/`.
+
+**Netlify (manual):** rode `npm run build` e arraste a pasta `dist/` para [app.netlify.com/drop](https://app.netlify.com/drop).
+
+## Bom saber
+- A conexão usa WebRTC com o servidor gratuito de salas do PeerJS. Algumas redes muito fechadas (empresa, escola) podem bloquear. Se o servidor gratuito ficar fora do ar, dá para usar um próprio: crie um arquivo `.env.local` com `VITE_PEER_HOST`, `VITE_PEER_PORT`, `VITE_PEER_PATH` e `VITE_PEER_SECURE`.
+- Na névoa, o que está coberto fica escondido só na tela. Para segredos de verdade (emboscadas, armadilhas), use fichas de NPC agora e a Camada do Mestre quando ela chegar na etapa 2: o que está lá nunca sai do computador do Mestre.
+- Magias e poderes começam em branco: o texto dos livros pertence à editora, então cada jogador cadastra os seus.
+
+## Para quem programa
+```
+src/core/   regras e estado, sem tela
+  types.ts     formato da campanha e das ações
+  reducer.ts   reduce (muda o estado), allowed (permissões), viewFor (o que cada jogador vê)
+  net.ts       conexão: o Mestre hospeda, valida e envia só as diferenças (diff.ts)
+  dice.ts      rolador de fórmulas
+  grid.ts      grade quadrada/hexagonal e distâncias
+  rules.ts     perícias e cálculos de Tormenta 20
+  persist.ts   IndexedDB + exportar/importar .json
+src/ui/     telas em React; o mapa usa react-konva
+```
+Toda mudança passa por `dispatch(ação)`. No Mestre ela é aplicada direto; no jogador, vira um pedido que o Mestre confere com `allowed()` antes de aplicar.
