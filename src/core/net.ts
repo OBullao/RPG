@@ -7,9 +7,10 @@ import { saveAsset, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
 import { attackBonus, multiplyDice, sign, uid } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
-import type { Action, Campaign, Character, Id, LogEntry } from './types'
+import { SCENE_ACTIONS, type Action, type Campaign, type Character, type Id, type LogEntry, type SceneAction } from './types'
 
 const PREFIX = 'mesa-t20-'
+export const MAX_PLAYERS = 10
 const env = import.meta.env
 // Servidor de salas próprio é opcional; sem nada configurado usa o gratuito do PeerJS.
 const PEER_OPTS: PeerOptions = env.VITE_PEER_HOST
@@ -112,6 +113,8 @@ function onHostMsg(link: Link, m: Msg) {
     const known = c.secrets?.[m.pid]
     if (known && known !== m.secret) return send(link.conn, { t: 'error', text: 'Esse jogador já entrou por outro navegador.' })
     const name = String(m.name ?? '').trim().slice(0, 40) || 'Jogador'
+    const others = new Set([...links].map((l) => l.pid).filter((x) => x && x !== m.pid))
+    if (others.size >= MAX_PLAYERS) return send(link.conn, { t: 'error', text: `A mesa está cheia: são ${MAX_PLAYERS} jogadores no máximo.` })
     hostDispatch({ type: 'player/upsert', player: { id: m.pid, name }, secret: m.secret })
     Object.assign(link, { pid: m.pid, last: undefined, sent: new Set() })
     links.add(link)
@@ -322,6 +325,9 @@ function onPlayerMsg(m: Msg) {
 // ---------- Usado pelas telas (Mestre e jogador) ----------
 
 export function dispatch(a: Action) {
+  // ação de mapa sem mapa definido: vale para o que o Mestre está preparando agora
+  if (isGm() && SCENE_ACTIONS.has(a.type) && !(a as SceneAction).scene && getSession().editScene)
+    a = { ...a, scene: getSession().editScene } as Action
   if (isGm()) hostDispatch(a)
   else send(hostConn, { t: 'act', a })
 }

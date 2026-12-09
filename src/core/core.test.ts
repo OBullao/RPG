@@ -289,3 +289,89 @@ describe('etapa 2: regras', () => {
     expect(m.characters[ch.id!].name).toBe('A')
   })
 })
+
+import { activeData, asActive, ALL as EVERYONE } from './reducer'
+import { newScene } from './rules'
+import { seenBy, visionPolygon } from './vision'
+describe('mapas pré-montados', () => {
+  it('prepara outro mapa sem mexer no ao vivo e depois mostra', () => {
+    let c = newCampaign('x')
+    const live = c.sceneId
+    const prep = newScene('Cripta')
+    c = reduce(c, { type: 'scenes/add', data: prep })
+    c = reduce(c, { type: 'token/upsert', token: newToken('Esqueleto', 0, 0), scene: prep.id })
+    c = reduce(c, { type: 'wall/add', walls: [[0, 0, 100, 0]], scene: prep.id })
+    expect(Object.keys(c.tokens)).toHaveLength(0) // ao vivo intocado
+    expect(Object.keys(c.scenes[prep.id].tokens)).toHaveLength(1)
+    expect(asActive(c, prep.id).walls).toHaveLength(1)
+    c = reduce(c, { type: 'scenes/activate', id: prep.id })
+    expect(c.sceneId).toBe(prep.id)
+    expect(c.sceneName).toBe('Cripta')
+    expect(Object.keys(c.tokens)).toHaveLength(1)
+    expect(c.scenes[live]).toBeDefined() // o antigo foi guardado
+    expect(c.scenes[prep.id]).toBeUndefined()
+    expect(reduce(c, { type: 'scenes/remove', id: c.sceneId })).toBe(c) // não apaga o ao vivo
+  })
+  it('jogador não mexe em mapa guardado e não recebe a biblioteca', () => {
+    let c = newCampaign('x')
+    const prep = newScene('Cripta')
+    c = reduce(c, { type: 'scenes/add', data: prep })
+    expect(allowed(c, 'p1', { type: 'marker/remove', id: 'm_x', scene: prep.id })).toBe(false)
+    const v = viewFor(c, 'p1')
+    expect(Object.keys(v.scenes)).toHaveLength(0)
+    expect(v.walls).toHaveLength(0)
+    expect(activeData(c).id).toBe(c.sceneId)
+  })
+})
+
+describe('cone de visão', () => {
+  it('parede corta a visão e o cone respeita a abertura', () => {
+    const open = visionPolygon(0, 0, 0, 90, 500, [])
+    const walled = visionPolygon(0, 0, 0, 90, 500, [[100, -300, 100, 300]])
+    const maxX = (p: number[]) => Math.max(...p.filter((_, i) => i % 2 === 0))
+    expect(maxX(open)).toBeGreaterThan(450)
+    expect(maxX(walled)).toBeLessThanOrEqual(101)
+    const t = (x: number, y: number) => ({ ...newToken('a', x, y), size: 0.1 })
+    const g = newCampaign('x').scene.grid
+    expect(seenBy([open], t(300, 0), g)).toBe(true)
+    expect(seenBy([open], t(-300, 0), g)).toBe(false) // atrás
+    expect(seenBy([open], t(0, 400), g)).toBe(false) // fora dos 90°
+    expect(seenBy([walled], t(300, 0), g)).toBe(false) // atrás da parede
+    expect(visionPolygon(0, 0, 0, 360, 200, []).length).toBeGreaterThan(200) // 360°: contorno inteiro
+  })
+  it('jogador só recebe o que seus tokens veem; Mestre vê tudo', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 90, range: 15 } }
+    const ahead = newToken('Orc', 105 + 70 * 5, 105)
+    const behind = newToken('Lobo', 105 - 70 * 3, 105)
+    const walled = newToken('Ogro', 105 + 70 * 3, 105 + 70 * 6)
+    for (const t of [me, ahead, behind, walled]) c = reduce(c, { type: 'token/upsert', token: t })
+    let v = viewFor(c, 'p1')
+    expect(Object.keys(v.tokens).sort()).toEqual([ahead.id, me.id].sort())
+    expect(v.sight).toHaveLength(1)
+    c = reduce(c, { type: 'wall/add', walls: [[200, 0, 200, 400]] })
+    v = viewFor(c, 'p1')
+    expect(v.tokens[ahead.id]).toBeUndefined() // agora atrás da parede
+    expect(Object.keys(viewFor(c, GM).tokens)).toHaveLength(4)
+    expect(viewFor(c, EVERYONE).tokens[me.id]).toBeDefined()
+    expect(viewFor(c, 'p2').tokens[me.id]).toBeUndefined() // p2 não tem olhos aqui
+  })
+  it('girar: quem move gira, a menos que o Mestre trave', () => {
+    let c = newCampaign('x')
+    const t = { ...newToken('Ayla', 0, 0), controlledBy: ['p1'] }
+    c = reduce(c, { type: 'token/upsert', token: t })
+    const turn: Action = { type: 'token/patch', id: t.id, patch: { facing: 45 } }
+    expect(allowed(c, 'p1', turn)).toBe(true)
+    expect(allowed(c, 'p2', turn)).toBe(false)
+    c = reduce(c, { type: 'token/patch', id: t.id, patch: { lockFacing: true } })
+    expect(allowed(c, 'p1', turn)).toBe(false)
+  })
+  it('campanha antiga ganha mapa e paredes', () => {
+    const { sceneId: _a, sceneName: _b, walls: _w, scenes: _s, ...old } = newCampaign('velha')
+    const m = migrate(old as Campaign)
+    expect(m.sceneId).toBeTruthy()
+    expect(m.walls).toEqual([])
+    expect(m.scenes).toEqual({})
+  })
+})

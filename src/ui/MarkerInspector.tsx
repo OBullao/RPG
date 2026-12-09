@@ -5,10 +5,11 @@ import { MARKERS } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Marker, MarkerKind } from '../core/types'
 import { Field } from './ui'
+import { useEditCampaign } from './useMap'
 
 /** Marcador de chão selecionado: nome, tipo, camada e apagar. */
 export default function MarkerInspector({ id, onClose }: { id: Id; onClose: () => void }) {
-  const m = useSession((s) => s.campaign!.markers[id])
+  const m = useEditCampaign().markers[id]
   const g = useSession((s) => s.campaign!.scene.grid)
   const isGm = useSession((s) => s.me === GM)
   if (!m) return null

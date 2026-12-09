@@ -1,5 +1,5 @@
 // Regras de Tormenta 20 (edição Jogo do Ano: o atributo já é o bônus).
-import type { Attack, Attr, Audio, Campaign, Character, Id, Item, MarkerKind, Perms, Power, Spell, Token } from './types'
+import type { Attack, Attr, Audio, Campaign, Character, Grid, Id, Item, MarkerKind, Perms, Power, SceneData, Spell, Token } from './types'
 
 export const ATTRS: { key: Attr; name: string; short: string }[] = [
   { key: 'for', name: 'Força', short: 'For' },
@@ -71,18 +71,23 @@ export function newCharacter(name: string, owner?: Id, npc = false): Character {
 
 export function newToken(name: string, x: number, y: number, asset?: Id): Token {
   return {
-    id: uid('t_'), name, asset, x, y, size: 1, color: '#e0a34a',
+    id: uid('t_'), name, asset, x, y, size: 1, color: '#e5a94c',
     bars: { pv: 10, pvMax: 10, pm: 0, pmMax: 0 }, controlledBy: [], showBars: true,
   }
 }
 
+export const DEFAULT_GRID: Grid = { type: 'square', size: 70, color: '#c9ccd1', width: 1, opacity: 0.25, show: true, snap: true, meters: 1.5, offsetX: 0, offsetY: 0 }
+
+/** Mapa novo e vazio. A grade copia a do mapa atual, se houver, para não reconfigurar tudo. */
+export function newScene(name: string, grid: Grid = DEFAULT_GRID, mapAsset?: Id): SceneData {
+  return { id: uid('s_'), name, scene: { mapAsset, mapScale: 1, grid: { ...grid } }, tokens: {}, markers: {}, fog: { enabled: false, ops: [] }, walls: [] }
+}
+
 export function newCampaign(name: string): Campaign {
+  const first = newScene('Mapa 1')
   return {
     v: 1, id: uid('k_'), code: newCode(), name,
-    scene: {
-      mapScale: 1,
-      grid: { type: 'square', size: 70, color: '#cfc6b0', width: 1, opacity: 0.25, show: true, snap: true, meters: 1.5, offsetX: 0, offsetY: 0 },
-    },
+    sceneId: first.id, sceneName: first.name, scene: first.scene, walls: [], scenes: {},
     tokens: {}, fog: { enabled: false, ops: [] }, characters: {}, players: {}, secrets: {},
     initiative: { entries: [], turn: 0, round: 1 }, log: [],
     markers: {}, perms: { ...DEFAULT_PERMS }, handouts: {}, audio: { ...DEFAULT_AUDIO, ambient: {} }, gmNotes: '',
@@ -100,6 +105,10 @@ export function migrate(c: Campaign): Campaign {
   return {
     ...c,
     characters,
+    sceneId: c.sceneId ?? uid('s_'),
+    sceneName: c.sceneName ?? 'Mapa 1',
+    walls: c.walls ?? [],
+    scenes: c.scenes ?? {},
     markers: c.markers ?? {},
     perms: { ...DEFAULT_PERMS, ...c.perms },
     handouts: c.handouts ?? {},

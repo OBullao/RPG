@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
-import { GM } from '../core/reducer'
+import { GM, canRotate } from '../core/reducer'
 import { CONDITIONS, sign, skillBonus } from '../core/rules'
 import { toast, useSession } from '../core/store'
+import { DEFAULT_FACING, DEFAULT_VISION } from '../core/vision'
+import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
 
 /** Painel do token selecionado. O Mestre vê tudo; o jogador, só as condições do próprio token. */
 export default function TokenInspector({ id, onClose }: { id: Id; onClose: () => void }) {
-  const c = useSession((s) => s.campaign!)
-  const isGm = useSession((s) => s.me === GM)
+  const c = useEditCampaign()
+  const me = useSession((s) => s.me)
+  const isGm = me === GM
   const t = c.tokens[id]
   if (!t) return null
   const patch = (p: Partial<Token>) => dispatch({ type: 'token/patch', id, patch: p })
@@ -32,6 +35,16 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
     intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${t.name}: Iniciativa`, init: { name: t.name, tokenId: t.id } })
   }
   const setBar = (k: keyof Bars, v: number) => patch({ bars: { ...t.bars, [k]: Math.round(v) } })
+  const facing = t.facing ?? DEFAULT_FACING
+  const vis = t.vision ?? DEFAULT_VISION
+  const turn = (d: number) => patch({ facing: facing + d })
+  const rotate = c.scene.vision && canRotate(c, me, t) && (
+    <div className="flex items-center gap-1">
+      <span className="label mb-0 flex-1">Para onde olha</span>
+      <button className="btn min-h-7 px-2" onClick={() => turn(-15)} aria-label="Girar a visão para a esquerda">↺</button>
+      <button className="btn min-h-7 px-2" onClick={() => turn(15)} aria-label="Girar a visão para a direita">↻</button>
+    </div>
+  )
 
   if (!isGm)
     return (
@@ -40,6 +53,8 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
           <h2 className="text-lg flex-1 truncate">{t.name}</h2>
           <button className="btn px-2" onClick={onClose} aria-label="Fechar painel do token">×</button>
         </div>
+        {rotate}
+        {rotate && <p className="text-xs text-cinza">Ou arraste a bolinha no mapa (teclas Q e E).</p>}
         {canCond ? <Conditions t={t} onChange={(conditions) => patch({ conditions })} /> : <p className="text-cinza">O Mestre cuida das condições.</p>}
       </div>
     )
@@ -86,6 +101,27 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         <input type="checkbox" checked={t.layer === 'gm'} onChange={(e) => patch({ layer: e.target.checked ? 'gm' : undefined })} />
         Na Camada do Mestre (os jogadores não recebem)
       </label>
+      {c.scene.vision && (
+        <fieldset className="grid grid-cols-3 gap-1 border-t border-ferro pt-2">
+          <legend className="label float-left w-full">Cone de visão</legend>
+          <label>
+            <span className="label">Abertura (°)</span>
+            <Field numeric value={vis.angle} onCommit={(n) => patch({ vision: { ...vis, angle: Math.max(10, Math.min(360, Math.round(n))) } })} className="field num" />
+          </label>
+          <label>
+            <span className="label">Alcance (m)</span>
+            <Field numeric value={vis.range} onCommit={(n) => patch({ vision: { ...vis, range: Math.max(0, n) } })} className="field num" />
+          </label>
+          <label>
+            <span className="label">Direção (°)</span>
+            <Field numeric value={Math.round(facing)} onCommit={(n) => patch({ facing: n })} className="field num" />
+          </label>
+          <label className="col-span-3 flex items-center gap-2">
+            <input type="checkbox" checked={!t.lockFacing} onChange={(e) => patch({ lockFacing: e.target.checked ? undefined : true })} />
+            Quem move o token também gira a visão
+          </label>
+        </fieldset>
+      )}
       <Conditions t={t} onChange={(conditions) => patch({ conditions })} />
       {players.length > 0 && (
         <fieldset>
@@ -105,7 +141,7 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         </fieldset>
       )}
       <div className="flex flex-wrap gap-1">
-        <button className="btn" onClick={changeImage}>Trocar imagem</button>
+        <button className="btn" onClick={changeImage} title="A imagem do token é só dele: não muda com o retrato da ficha">Trocar imagem do token</button>
         <button className="btn" onClick={toInitiative}>Rolar iniciativa</button>
         <button className="btn btn-danger" onClick={() => (dispatch({ type: 'token/remove', id }), onClose())}>Excluir token</button>
       </div>

@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { snapPoint } from '../core/grid'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch } from '../core/net'
-import { GM, canEditMarker, canMove } from '../core/reducer'
+import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { MARKERS, newToken } from '../core/rules'
-import { getSession, toast, useSession } from '../core/store'
+import { getSession, setSession, toast, useSession } from '../core/store'
+import { DEFAULT_FACING } from '../core/vision'
 import type { Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import GmSettings from './GmSettings'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
 import LeftPanel from './LeftPanel'
 import { leaveTable } from './Lobby'
-import MapView, { viewCenter, type FogSettings, type MarkSettings, type Tool } from './MapView'
+import MapView, { viewCenter, type FogSettings, type MarkSettings, type Tool, type WallSettings } from './MapView'
 import MarkerInspector from './MarkerInspector'
 import Sheet from './Sheet'
 import TokenInspector from './TokenInspector'
+import { ScenesButton } from './Scenes'
+import { editCampaign, useEditCampaign } from './useMap'
 
 const wide = () => matchMedia('(min-width: 1024px)').matches
 
@@ -23,7 +26,7 @@ export async function createTokenFromFile(gmLayer = false) {
   if (!file) return
   try {
     const asset = addAsset(await compressImage(file, 256))
-    const c = getSession().campaign!
+    const c = editCampaign()
     const p = viewCenter()
     const [x, y] = c.scene.grid.snap ? snapPoint(c.scene.grid, p.x, p.y, 1) : [p.x, p.y]
     const t = { ...newToken(file.name.replace(/\.[^.]+$/, '').slice(0, 30) || 'Token', Math.round(x), Math.round(y), asset), layer: gmLayer ? ('gm' as const) : undefined }
@@ -42,6 +45,9 @@ export default function Table() {
   const [tool, setTool] = useState<Tool>('select')
   const [fog, setFog] = useState<FogSettings>({ mode: 'reveal', kind: 'brush', cells: 2 })
   const [mark, setMark] = useState<MarkSettings>({ kind: 'fogo', shape: 'circle' })
+  const [wall, setWall] = useState<WallSettings>({ mode: 'draw' })
+  const viewAs = useSession((s) => s.viewAs)
+  const lastTurn = useRef<{ id: Id; facing: number; at: number } | null>(null)
   const [gmLayer, setGmLayer] = useState(false)
   const [selected, setSelected] = useState<Id | null>(null)
   const [shareRuler, setShareRuler] = useState(true)
@@ -50,15 +56,16 @@ export default function Table() {
   const [rightTab, setRightTab] = useState<RightTab>('ficha')
   const [settings, setSettings] = useState(false)
   const unseen = useUnseenHandouts()
-  const sel = useSession((s) => {
-    const c = s.campaign!
-    if (!selected) return null
-    const t = c.tokens[selected]
-    if (t) return isGm || canMove(c, s.me, t) ? 'token' : null
-    const m = c.markers[selected]
-    if (m) return canEditMarker(s.me, m) ? 'marker' : null
+  const ec = useEditCampaign()
+  const me = useSession((s) => s.me)
+  const sel = (() => {
+    if (!selected || viewAs) return null
+    const t = ec.tokens[selected]
+    if (t) return isGm || canMove(ec, me, t) ? 'token' : null
+    const m = ec.markers[selected]
+    if (m) return canEditMarker(me, m) ? 'marker' : null
     return null
-  })
+  })()
 
   // ferramenta que o Mestre desligou volta para Mover
   useEffect(() => {
@@ -71,12 +78,22 @@ export default function Table() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
-      const c = getSession().campaign!
+      const c = editCampaign()
+      const t = selected ? c.tokens[selected] : undefined
       if (k === 'v') setTool('select')
       else if (k === 'r' && (isGm || c.perms.ruler)) setTool('ruler')
       else if (k === 'p' && (isGm || c.perms.ping)) setTool('ping')
       else if (k === 'm' && (isGm || c.perms.markers)) setTool('mark')
       else if (k === 'n' && isGm) setTool('fog')
+      else if (k === 'w' && isGm) setTool('wall')
+      else if ((k === 'q' || k === 'e') && t && c.scene.vision && canRotate(c, getSession().me, t)) {
+        // várias teclas seguidas somam, mesmo antes de a resposta do Mestre chegar
+        const last = lastTurn.current
+        const base = last?.id === t.id && Date.now() - last.at < 1500 ? last.facing : t.facing ?? DEFAULT_FACING
+        const facing = base + (k === 'q' ? -15 : 15)
+        lastTurn.current = { id: t.id, facing, at: Date.now() }
+        dispatch({ type: 'token/patch', id: t.id, patch: { facing } })
+      }
       else if (k === 'o' && isGm) setGmLayer((v) => !v)
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         if (c.tokens[selected] && isGm) dispatch({ type: 'token/remove', id: selected })
@@ -105,7 +122,7 @@ export default function Table() {
     ...((isGm || perms.ruler ? [['ruler', 'Régua', 'R']] : []) as [Tool, string, string][]),
     ...((isGm || perms.ping ? [['ping', 'Ping', 'P']] : []) as [Tool, string, string][]),
     ...((isGm || perms.markers ? [['mark', 'Marcar', 'M']] : []) as [Tool, string, string][]),
-    ...((isGm ? [['fog', 'Névoa', 'N']] : []) as [Tool, string, string][]),
+    ...((isGm ? [['fog', 'Névoa', 'N'], ['wall', 'Visão', 'W']] : []) as [Tool, string, string][]),
   ]
 
   return (
@@ -117,7 +134,8 @@ export default function Table() {
         </aside>
 
         <div className="relative flex-1 min-w-0">
-          <MapView tool={tool} fog={fog} mark={mark} gmLayer={gmLayer} selected={selected} onSelect={setSelected} shareRuler={shareRuler} />
+          <MapView tool={tool} fog={fog} mark={mark} wall={wall} gmLayer={gmLayer} selected={selected} onSelect={setSelected} shareRuler={shareRuler} />
+          {isGm && <MapBanner />}
 
           <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap items-start gap-2 pointer-events-none">
             <div className="frame flex gap-1 p-1.5 pointer-events-auto max-w-full overflow-x-auto" role="toolbar" aria-label="Ferramentas do mapa">
@@ -152,6 +170,7 @@ export default function Table() {
               </div>
             )}
             {tool === 'fog' && isGm && <FogBar fog={fog} setFog={setFog} />}
+            {tool === 'wall' && isGm && <WallBar wall={wall} setWall={setWall} />}
             {tool === 'mark' && <MarkBar mark={mark} setMark={setMark} isGm={isGm} gmLayer={gmLayer} />}
           </div>
 
@@ -236,9 +255,60 @@ function MarkBar({ mark, setMark, isGm, gmLayer }: { mark: MarkSettings; setMark
   )
 }
 
+/** Aviso no topo do mapa quando o Mestre não está vendo o mapa ao vivo do jeito normal. */
+function MapBanner() {
+  const c = useSession((s) => s.campaign!)
+  const edit = useSession((s) => s.editScene)
+  const viewAs = useSession((s) => s.viewAs)
+  const editing = edit && edit !== c.sceneId ? c.scenes[edit] : undefined
+  if (!editing && !viewAs) return null
+  const who = viewAs === ALL ? 'toda a mesa' : c.players[viewAs ?? '']?.name ?? 'jogador'
+  return (
+    <div className="absolute bottom-14 lg:bottom-3 left-1/2 -translate-x-1/2 z-10 flex flex-col gap-2 items-center w-[min(560px,calc(100%-24px))] pointer-events-none">
+      {viewAs && (
+        <div className="frame lit flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-sm pointer-events-auto" role="status">
+          <span>Você está vendo como <strong>{who}</strong>{editing ? ` no mapa “${editing.name}”` : ''}.</span>
+          <button className="btn min-h-7" onClick={() => setSession({ viewAs: undefined })}>Voltar à visão do Mestre</button>
+        </div>
+      )}
+      {editing && (
+        <div className="frame flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-sm pointer-events-auto border-lodo-claro" role="status">
+          <span>Preparando “{editing.name}”. Os jogadores continuam vendo “{c.sceneName}”.</span>
+          <button className="btn btn-lamp min-h-7" onClick={() => (dispatch({ type: 'scenes/activate', id: editing.id }), setSession({ editScene: undefined }))}>
+            Mostrar aos jogadores
+          </button>
+          <button className="btn min-h-7" onClick={() => setSession({ editScene: undefined, viewAs: undefined })}>Voltar ao mapa ao vivo</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSettings) => void }) {
+  const c = useEditCampaign()
+  return (
+    <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm max-w-full">
+      <label className="flex items-center gap-1.5 px-2">
+        <input type="checkbox" checked={!!c.scene.vision} onChange={(e) => dispatch({ type: 'scene/patch', patch: { vision: e.target.checked } })} /> Cone de visão neste mapa
+      </label>
+      <span className="w-px self-stretch bg-ferro mx-1" />
+      <button className="btn" aria-pressed={wall.mode === 'draw'} onClick={() => setWall({ mode: 'draw' })}>Desenhar paredes</button>
+      <button className="btn" aria-pressed={wall.mode === 'erase'} onClick={() => setWall({ mode: 'erase' })}>Apagar parede</button>
+      {c.walls.length > 0 && (
+        <button className="btn btn-danger" onClick={() => confirm(`Apagar as ${c.walls.length} paredes deste mapa?`) && dispatch({ type: 'wall/set', walls: [] })}>
+          Apagar todas
+        </button>
+      )}
+      <span className="text-cinza px-2">
+        {wall.mode === 'draw' ? 'Clique ponto a ponto; dois cliques terminam. Só você vê as paredes.' : 'Clique numa parede para apagar.'}
+      </span>
+    </div>
+  )
+}
+
 function FogBar({ fog, setFog }: { fog: FogSettings; setFog: (f: FogSettings) => void }) {
-  const enabled = useSession((s) => s.campaign!.fog.enabled)
-  const ops = useSession((s) => s.campaign!.fog.ops)
+  const c = useEditCampaign()
+  const { enabled, ops } = c.fog
   return (
     <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm">
       <label className="flex items-center gap-1.5 px-2">
@@ -306,7 +376,6 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
   const status = useSession((s) => s.status)
   const statusText = useSession((s) => s.statusText)
   const online = useSession((s) => s.online)
-  const names = online.map((id) => c.players[id]?.name ?? '?')
   const invite = () => {
     const url = `${location.origin}${location.pathname}?sala=${c.code}`
     navigator.clipboard.writeText(url).then(
@@ -324,9 +393,9 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
           <span className="sm:hidden">Convite</span>
         </button>
       )}
-      <span className="text-sm text-cinza truncate max-md:hidden" title={names.join(', ')}>
-        {online.length === 0 ? 'Nenhum jogador conectado' : `${online.length} conectado${online.length > 1 ? 's' : ''}: ${names.join(', ')}`}
-      </span>
+      <span className="flex-1" />
+      <PlayerSlots />
+      <span className="text-sm text-cinza md:hidden num">{online.length}/10</span>
       <span className="flex-1" />
       {status !== 'online' && (
         <span className={`text-sm truncate ${status === 'offline' ? 'text-seiva-claro' : 'text-lamparina'}`} role="status">
@@ -334,6 +403,7 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
         </span>
       )}
       <AudioButton />
+      {isGm && <ScenesButton />}
       {isGm ? (
         <button className="btn text-sm min-h-8 max-sm:px-2" onClick={onSettings}>
           <span className="max-sm:hidden">Configurar mesa</span>
@@ -345,5 +415,45 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
         </button>
       )}
     </header>
+  )
+}
+
+/** Dez vagas da mesa. O Mestre clica numa vaga para ver o mapa como aquele jogador. */
+function PlayerSlots() {
+  const players = useSession((s) => s.campaign!.players)
+  const online = useSession((s) => s.online)
+  const isGm = useSession((s) => s.me === GM)
+  const viewAs = useSession((s) => s.viewAs)
+  const list = Object.values(players)
+  const ordered = [...list.filter((p) => online.includes(p.id)), ...list.filter((p) => !online.includes(p.id))].slice(0, 10)
+  const toggle = (id: string) => setSession({ viewAs: viewAs === id ? undefined : id })
+  return (
+    <div className="flex items-center gap-1 max-md:hidden" role="group" aria-label={isGm ? 'Vagas da mesa. Clique para ver como o jogador' : 'Vagas da mesa'}>
+      {Array.from({ length: 10 }, (_, i) => {
+        const p = ordered[i]
+        if (!p) return <span key={i} className="w-7 h-7 border border-dashed border-ferro" title="Vaga livre" aria-hidden="true" />
+        const on = online.includes(p.id)
+        const label = `${p.name}, ${on ? 'conectado' : 'fora da mesa'}${isGm ? '. Ver como este jogador' : ''}`
+        return (
+          <button
+            key={p.id}
+            className={`relative w-7 h-7 border text-xs num flex items-center justify-center ${viewAs === p.id ? 'lit text-lamparina' : on ? 'border-ferro-claro text-osso' : 'border-ferro text-cinza opacity-60'} disabled:cursor-default`}
+            title={label}
+            aria-label={label}
+            aria-pressed={isGm ? viewAs === p.id : undefined}
+            disabled={!isGm}
+            onClick={() => toggle(p.id)}
+          >
+            {p.name.slice(0, 2)}
+            {on && <span className="absolute -bottom-px -right-px w-1.5 h-1.5 bg-lamparina" aria-hidden="true" />}
+          </button>
+        )
+      })}
+      {isGm && (
+        <button className="btn min-h-7 px-2 text-xs ml-1" aria-pressed={viewAs === ALL} onClick={() => toggle(ALL)} title="Ver o que a mesa inteira enxerga">
+          Todos
+        </button>
+      )}
+    </div>
   )
 }

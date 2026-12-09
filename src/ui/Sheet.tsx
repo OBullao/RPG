@@ -4,10 +4,11 @@ import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
 import { ATTRS, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, trainingBonus } from '../core/rules'
-import { getSession, setSession, toast, useSession } from '../core/store'
+import { setSession, toast, useSession } from '../core/store'
 import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil } from './ui'
+import { useEditCampaign } from './useMap'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 
 export default function Sheet() {
@@ -109,7 +110,8 @@ function CharacterSheet({ ch }: { ch: Character }) {
   const [tab, setTab] = useState<Tab>('status')
   const can = (k: keyof Character) => canEditChar(ch, me, k)
   const patch = (p: Partial<Character>) => dispatch({ type: 'char/patch', id: ch.id, patch: p })
-  const token = Object.values(c.tokens).find((t) => t.characterId === ch.id)
+  const ec = useEditCampaign() // mapa aberto (o Mestre pode estar preparando outro)
+  const token = Object.values(ec.tokens).find((t) => t.characterId === ch.id)
   const rollTest = (label: string, bonus: number, init = false) =>
     intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${ch.name}: ${label}`, init: init ? { name: ch.name, tokenId: token?.id } : undefined })
 
@@ -123,7 +125,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
     }
   }
   const placeToken = () => {
-    const g = getSession().campaign!.scene.grid
+    const g = ec.scene.grid
     const p = viewCenter()
     const [x, y] = g.snap ? snapPoint(g, p.x, p.y, 1) : [p.x, p.y]
     dispatch({ type: 'token/upsert', token: { ...newToken(ch.name, Math.round(x), Math.round(y), ch.portrait), characterId: ch.id, showBars: !ch.npc } })
@@ -189,7 +191,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
               key={t}
               role="tab"
               aria-selected={tab === t}
-              className={`py-2 text-sm ${tab === t ? "bg-tinta text-papel" : "bg-papel hover:bg-[#cbbd9d]"}`}
+              className={`py-2 text-sm ${tab === t ? "bg-ocre text-abismo font-bold" : "bg-papel hover:bg-pedra-claro"}`}
               onClick={() => setTab(t)}
             >
               {label}
@@ -255,8 +257,8 @@ function StatusTab(props: TabProps) {
   const { ch, can, patch, rollTest } = props
   return (
     <div className="p-4 flex flex-col gap-4">
-      <Resource {...props} label="Pontos de vida" color="#8e3324" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
-      <Resource {...props} label="Pontos de mana" color="#4f6290" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+      <Resource {...props} label="Pontos de vida" color="#a62c2b" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
+      <Resource {...props} label="Pontos de mana" color="#4a9b8e" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
 
       <div className="grid grid-cols-2 gap-3">
         <div>

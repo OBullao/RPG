@@ -97,7 +97,7 @@ function Initiative() {
           {isGm && (
             <div className="flex gap-1 mt-2">
               <input className="field min-h-8 flex-1" placeholder="Nome" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-              <input className="field min-h-8 w-14 num" placeholder="Valor" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+              <input className="field min-h-8 w-16 num px-1.5" placeholder="Valor" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
               <button className="btn min-h-8" onClick={add}>Pôr</button>
               {init.entries.length > 0 && (
                 <button className="btn min-h-8 btn-danger" onClick={() => set({ entries: [], turn: 0, round: 1 })}>Encerrar</button>
@@ -195,11 +195,11 @@ function RollItem({ e, fresh }: { e: LogEntry; fresh: boolean }) {
           <div className="text-cinza num">{r.formula}</div>
           <Faces r={r} hide={rolling} />
         </div>
-        <div className={`num font-bold text-3xl leading-none px-1 ${fail ? 'stain text-seiva-claro' : crit ? 'text-lamparina' : ''}`} aria-label={`Total ${r.total}`}>
+        <div className={`num font-bold text-3xl leading-none px-1 ${fail ? 'stain text-seiva-claro' : crit ? 'text-critico' : ''}`} aria-label={`Total ${r.total}`}>
           {shown}
         </div>
       </div>
-      {crit && <p className="text-xs text-lamparina mt-1">{e.crit ? `Crítico (${r.nat} natural)` : '20 natural'}</p>}
+      {crit && <p className="text-xs text-critico mt-1">{e.crit ? `Crítico (${r.nat} natural)` : '20 natural'}</p>}
       {fail && <p className="text-xs text-seiva-claro mt-1">1 natural</p>}
     </article>
   )
@@ -215,7 +215,7 @@ function Faces({ r, hide }: { r: Roll; hide: boolean }) {
           t.rolls.map((v, j) => (
             <span
               key={`${i}-${j}`}
-              className={`inline-block min-w-6 text-center border px-1 ${t.kept[j] ? 'border-ferro-claro' : 'border-ferro text-ferro-claro line-through'} ${t.sides === 20 && t.kept[j] && v === 20 ? 'text-lamparina border-lamparina' : ''}`}
+              className={`inline-block min-w-6 text-center border px-1 ${t.kept[j] ? 'border-ferro-claro' : 'border-ferro text-ferro-claro line-through'} ${t.sides === 20 && t.kept[j] && v === 20 ? 'text-critico border-critico' : ''}`}
               title={`d${t.sides}`}
             >
               {hide ? '·' : t.sign < 0 ? -v : v}

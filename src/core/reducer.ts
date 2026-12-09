@@ -2,9 +2,12 @@
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged } from './fog'
 import { CONDITIONS, MARKERS, tokenBars } from './rules'
-import type { Action, Campaign, Character, Id, Marker, Token } from './types'
+import type { Action, Campaign, Character, Id, Marker, SceneAction, SceneData, Token } from './types'
+import { seenBy, tokenVision } from './vision'
 
 export const GM = 'gm'
+/** "Todos os jogadores": usado pelo Mestre para ver o que a mesa inteira enxerga. Nunca vem da rede. */
+export const ALL = '*'
 const LOG_MAX = 400 // passou disso, corta para os 300 mais novos (de uma vez, para o diff não reenviar tudo a cada mensagem)
 
 /** O que o jogador pode mudar numa ficha travada. */
@@ -16,7 +19,13 @@ const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
 const CONDITION_NAMES = new Set(CONDITIONS.map((x) => x.name))
 
 export const canMove = (c: Campaign, pid: Id, t: Token) =>
-  pid === GM || t.controlledBy.includes(pid) || (!!t.characterId && c.characters[t.characterId]?.owner === pid)
+  pid === GM ||
+  (pid === ALL
+    ? t.controlledBy.length > 0 || !!(t.characterId && c.characters[t.characterId]?.owner)
+    : t.controlledBy.includes(pid) || (!!t.characterId && c.characters[t.characterId]?.owner === pid))
+
+/** Pode girar o cone do token? Quem move gira, a menos que o Mestre tenha travado. */
+export const canRotate = (c: Campaign, pid: Id, t: Token) => pid === GM || (!t.lockFacing && canMove(c, pid, t))
 
 export const canEditChar = (ch: Character, pid: Id, key: keyof Character) =>
   pid === GM || (ch.owner === pid && (!ch.locked || FREE_KEYS.includes(key)))
@@ -31,11 +40,13 @@ const validMarker = (m: unknown): m is Marker =>
 export function allowed(c: Campaign, pid: Id, a: Action): boolean {
   if (pid === GM) return true
   if (!isObj(a) || typeof a.type !== 'string') return false
+  if ((a as { scene?: unknown }).scene !== undefined) return false // jogador só mexe no mapa ao vivo
   switch (a.type) {
     case 'token/patch': {
       const t = c.tokens[a.id]
-      if (!t || t.layer === 'gm' || !isObj(a.patch) || !canMove(c, pid, t) || !onlyKeys(a.patch, ['x', 'y', 'conditions'])) return false
+      if (!t || t.layer === 'gm' || !isObj(a.patch) || !canMove(c, pid, t) || !onlyKeys(a.patch, ['x', 'y', 'conditions', 'facing'])) return false
       if ('x' in a.patch || 'y' in a.patch) if (!isNum(a.patch.x) || !isNum(a.patch.y)) return false
+      if ('facing' in a.patch && (!isNum(a.patch.facing) || !canRotate(c, pid, t))) return false
       if ('conditions' in a.patch) {
         const cs = a.patch.conditions
         if (!c.perms.conditions || !Array.isArray(cs) || cs.length > 40 || !cs.every((x) => CONDITION_NAMES.has(x))) return false
@@ -73,30 +84,82 @@ const without = <T,>(rec: Record<Id, T>, id: Id) => {
   return rest
 }
 
+export const activeData = (c: Campaign): SceneData => ({
+  id: c.sceneId, name: c.sceneName, scene: c.scene, tokens: c.tokens, markers: c.markers, fog: c.fog, walls: c.walls,
+})
+const putActive = (c: Campaign, d: SceneData): Campaign => ({
+  ...c, sceneId: d.id, sceneName: d.name, scene: d.scene, tokens: d.tokens, markers: d.markers, fog: d.fog, walls: d.walls,
+})
+
+/** Aplica f ao mapa sid (o ao vivo, se sid vazio). */
+export function withScene(c: Campaign, sid: Id | undefined, f: (d: SceneData) => SceneData): Campaign {
+  if (!sid || sid === c.sceneId) return putActive(c, f(activeData(c)))
+  const d = c.scenes[sid]
+  return d ? { ...c, scenes: { ...c.scenes, [sid]: f(d) } } : c
+}
+
+/** A campanha como se o mapa sid estivesse ao vivo (Mestre editando ou pré-visualizando). */
+export function asActive(c: Campaign, sid: Id | undefined): Campaign {
+  if (!sid || sid === c.sceneId || !c.scenes[sid]) return c
+  const { [sid]: d, ...rest } = c.scenes
+  return putActive({ ...c, scenes: { ...rest, [c.sceneId]: activeData(c) } }, d)
+}
+
+function reduceScene(d: SceneData, a: SceneAction): SceneData {
+  switch (a.type) {
+    case 'scene/patch':
+      return { ...d, scene: { ...d.scene, ...a.patch } }
+    case 'scene/rename':
+      return { ...d, name: a.name }
+    case 'token/upsert':
+      return { ...d, tokens: { ...d.tokens, [a.token.id]: a.token } }
+    case 'token/patch': {
+      const t = d.tokens[a.id]
+      return t ? { ...d, tokens: { ...d.tokens, [a.id]: { ...t, ...a.patch } } } : d
+    }
+    case 'token/remove':
+      return { ...d, tokens: without(d.tokens, a.id) }
+    case 'marker/upsert':
+      return { ...d, markers: { ...d.markers, [a.marker.id]: a.marker } }
+    case 'marker/remove':
+      return { ...d, markers: without(d.markers, a.id) }
+    case 'fog/op':
+      return { ...d, fog: { ...d.fog, ops: [...d.fog.ops, a.op] } }
+    case 'fog/set':
+      return { ...d, fog: a.fog }
+    case 'wall/add':
+      return { ...d, walls: [...d.walls, ...a.walls] }
+    case 'wall/set':
+      return { ...d, walls: a.walls }
+  }
+}
+
 export function reduce(c: Campaign, a: Action): Campaign {
   switch (a.type) {
+    case 'scene/patch':
+    case 'scene/rename':
+    case 'token/upsert':
+    case 'token/patch':
+    case 'token/remove':
+    case 'marker/upsert':
+    case 'marker/remove':
+    case 'fog/op':
+    case 'fog/set':
+    case 'wall/add':
+    case 'wall/set': {
+      const n = withScene(c, a.scene, (d) => reduceScene(d, a))
+      if (a.type !== 'token/remove' || (a.scene && a.scene !== c.sceneId)) return n
+      const entries = n.initiative.entries.map((e) => (e.tokenId === a.id ? { ...e, tokenId: undefined } : e))
+      return { ...n, initiative: { ...n.initiative, entries } }
+    }
+    case 'scenes/add':
+      return a.data.id === c.sceneId ? c : { ...c, scenes: { ...c.scenes, [a.data.id]: a.data } }
+    case 'scenes/activate':
+      return asActive(c, a.id)
+    case 'scenes/remove':
+      return a.id === c.sceneId ? c : { ...c, scenes: without(c.scenes, a.id) }
     case 'campaign/patch':
       return { ...c, ...a.patch }
-    case 'scene/patch':
-      return { ...c, scene: { ...c.scene, ...a.patch } }
-    case 'token/upsert':
-      return { ...c, tokens: { ...c.tokens, [a.token.id]: a.token } }
-    case 'token/patch': {
-      const t = c.tokens[a.id]
-      return t ? { ...c, tokens: { ...c.tokens, [a.id]: { ...t, ...a.patch } } } : c
-    }
-    case 'token/remove': {
-      const entries = c.initiative.entries.map((e) => (e.tokenId === a.id ? { ...e, tokenId: undefined } : e))
-      return { ...c, tokens: without(c.tokens, a.id), initiative: { ...c.initiative, entries } }
-    }
-    case 'marker/upsert':
-      return { ...c, markers: { ...c.markers, [a.marker.id]: a.marker } }
-    case 'marker/remove':
-      return { ...c, markers: without(c.markers, a.id) }
-    case 'fog/op':
-      return { ...c, fog: { ...c.fog, ops: [...c.fog.ops, a.op] } }
-    case 'fog/set':
-      return { ...c, fog: a.fog }
     case 'char/upsert':
       return { ...c, characters: { ...c.characters, [a.char.id]: a.char } }
     case 'char/patch': {
@@ -104,10 +167,13 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...a.patch } } } : c
     }
     case 'char/remove': {
-      const tokens = Object.fromEntries(
-        Object.entries(c.tokens).map(([id, t]) => [id, t.characterId === a.id ? { ...t, characterId: undefined } : t]),
-      )
-      return { ...c, characters: without(c.characters, a.id), tokens }
+      // desliga a ficha dos tokens em todos os mapas
+      const unlink = (d: SceneData): SceneData => ({
+        ...d,
+        tokens: Object.fromEntries(Object.entries(d.tokens).map(([id, t]) => [id, t.characterId === a.id ? { ...t, characterId: undefined } : t])),
+      })
+      const n = withScene(c, undefined, unlink)
+      return { ...n, characters: without(c.characters, a.id), scenes: Object.fromEntries(Object.entries(c.scenes).map(([id, d]) => [id, unlink(d)])) }
     }
     case 'init/set':
       return { ...c, initiative: a.initiative }
@@ -139,9 +205,16 @@ const HIDDEN_BARS = { pv: 0, pvMax: 0, pm: 0, pmMax: 0 }
 /** Centro de um marcador (para saber se está sob a névoa). */
 const markerCenter = (m: Marker) => (m.shape === 'circle' ? [m.points[0], m.points[1]] : [(m.points[0] + m.points[2]) / 2, (m.points[1] + m.points[3]) / 2])
 
+const NO_SCENES = {}
+const NO_WALLS: number[][] = []
+
 export function viewFor(c: Campaign, pid: Id): Campaign {
   if (pid === GM) return c
   const { secrets: _secrets, gmNotes: _notes, ...rest } = c
+  // cone de visão: o que os tokens do jogador enxergam agora (calculado aqui, as paredes nem saem do Mestre)
+  const sight = c.scene.vision
+    ? Object.values(c.tokens).filter((t) => t.layer !== 'gm' && canMove(c, pid, t)).map((t) => tokenVision(c, t))
+    : undefined
   const characters = Object.fromEntries(
     Object.entries(c.characters)
       .filter(([, ch]) => !ch.npc)
@@ -149,7 +222,7 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   )
   const tokens = Object.fromEntries(
     Object.entries(c.tokens)
-      .filter(([, t]) => t.layer !== 'gm' && (canMove(c, pid, t) || !fogged(c.fog, t.x, t.y)))
+      .filter(([, t]) => t.layer !== 'gm' && (canMove(c, pid, t) || (!fogged(c.fog, t.x, t.y) && (!sight || seenBy(sight, t, c.scene.grid)))))
       .map(([id, t]) => {
         const seeBars = t.showBars || canMove(c, pid, t)
         return [id, { ...t, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
@@ -164,7 +237,7 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   const entries = c.initiative.entries.filter((e) => !(e.tokenId && c.tokens[e.tokenId]?.layer === 'gm'))
   const initiative =
     entries.length === c.initiative.entries.length ? c.initiative : { ...c.initiative, entries, turn: entries.findIndex((e) => e.id === activeId) }
-  return { ...rest, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden) }
+  return { ...rest, scenes: NO_SCENES, walls: NO_WALLS, sight, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden) }
 }
 
 /** Imagens e sons que essa versão da campanha usa (o Mestre envia cada um uma vez por jogador). */

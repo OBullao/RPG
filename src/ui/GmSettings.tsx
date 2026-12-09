@@ -7,10 +7,11 @@ import { migrate } from '../core/rules'
 import { getSession, toast, useSession } from '../core/store'
 import type { Grid, Perms } from '../core/types'
 import { Field, Sigil } from './ui'
+import { useEditCampaign } from './useMap'
 
 /** Gaveta do Mestre: mapa, grade, campanha e jogadores. */
 export default function GmSettings({ onClose }: { onClose: () => void }) {
-  const c = useSession((s) => s.campaign!)
+  const c = useEditCampaign()
   const online = useSession((s) => s.online)
   const g = c.scene.grid
   const setGrid = (p: Partial<Grid>) => dispatch({ type: 'scene/patch', patch: { grid: { ...g, ...p } } })
@@ -68,7 +69,7 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
         </div>
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-lg">Mapa</h3>
+          <h3 className="text-lg">Mapa: {c.sceneName}</h3>
           <div className="flex gap-2">
             <button className="btn btn-lamp flex-1" onClick={loadMap}>{c.scene.mapAsset ? 'Trocar mapa' : 'Carregar mapa'}</button>
             {c.scene.mapAsset && <button className="btn" onClick={() => dispatch({ type: 'scene/patch', patch: { mapAsset: undefined } })}>Tirar</button>}
@@ -186,7 +187,7 @@ const PERM_LABELS: [keyof Perms, string][] = [
 
 /** O que os jogadores podem fazer, e quem move cada token. */
 function Permissions() {
-  const c = useSession((s) => s.campaign!)
+  const c = useEditCampaign()
   const perms = c.perms
   const players = Object.values(c.players)
   const tokens = Object.values(c.tokens).filter((t) => t.layer !== 'gm').sort((a, b) => a.name.localeCompare(b.name))

@@ -2,7 +2,7 @@
 // os tokens e marcadores escondidos (a névoa desenhada na tela, sozinha, dá para burlar).
 import type { Campaign, FogOp } from './types'
 
-function inPoly(p: number[], x: number, y: number) {
+export function inPoly(p: number[], x: number, y: number) {
   let inside = false
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     const [xi, yi, xj, yj] = [p[i], p[i + 1], p[j], p[j + 1]]

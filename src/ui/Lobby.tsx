@@ -150,33 +150,33 @@ function Megastructure() {
     <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <radialGradient id="lamp" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#e0a34a" stopOpacity="0.55" />
-          <stop offset="0.35" stopColor="#c27a2e" stopOpacity="0.18" />
-          <stop offset="1" stopColor="#c27a2e" stopOpacity="0" />
+          <stop offset="0" stopColor="#e5a94c" stopOpacity="0.55" />
+          <stop offset="0.35" stopColor="#d9822b" stopOpacity="0.18" />
+          <stop offset="1" stopColor="#d9822b" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="abyss" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0.45" stopColor="#121311" stopOpacity="0" />
-          <stop offset="1" stopColor="#060605" stopOpacity="1" />
+          <stop offset="0.45" stopColor="#0e1012" stopOpacity="0" />
+          <stop offset="1" stopColor="#050607" stopOpacity="1" />
         </linearGradient>
         <linearGradient id="haze" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#121311" stopOpacity="0.96" />
-          <stop offset="0.42" stopColor="#121311" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#121311" stopOpacity="0" />
+          <stop offset="0" stopColor="#0e1012" stopOpacity="0.96" />
+          <stop offset="0.42" stopColor="#0e1012" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#0e1012" stopOpacity="0" />
         </linearGradient>
         <pattern id="fine" width="24" height="24" patternUnits="userSpaceOnUse">
           <path d="M24 0 V24 M0 24 H24" stroke="#ffffff" strokeOpacity="0.025" fill="none" />
         </pattern>
       </defs>
-      <rect width="1600" height="1000" fill="#121311" />
+      <rect width="1600" height="1000" fill="#0e1012" />
       <rect width="1600" height="1000" fill="url(#fine)" />
       {/* pilares distantes */}
-      <g fill="#171816">
+      <g fill="#15181c">
         {[620, 760, 905, 1040, 1180, 1330, 1470].map((x, i) => (
           <rect key={x} x={x} y={-20} width={34 + (i % 3) * 10} height={1040} />
         ))}
       </g>
       {/* vigas entre eles */}
-      <g stroke="#1d1e1b" strokeWidth="10">
+      <g stroke="#1b1f24" strokeWidth="10">
         <path d="M620 210 H1520 M760 470 H1380 M905 690 H1600" />
       </g>
       {/* pilares próximos, com sulcos */}
@@ -186,25 +186,25 @@ function Megastructure() {
           [1260, 150],
         ].map(([x, w]) => (
           <g key={x}>
-            <rect x={x} y={-20} width={w} height={1040} fill="#1c1d1a" />
-            <path d={`M${x + 18} -20 V1020 M${x + w - 18} -20 V1020 M${x} 300 H${x + w} M${x} 304 H${x + w} M${x} 760 H${x + w}`} stroke="#2a2a26" strokeWidth="1.5" />
+            <rect x={x} y={-20} width={w} height={1040} fill="#1a1e23" />
+            <path d={`M${x + 18} -20 V1020 M${x + w - 18} -20 V1020 M${x} 300 H${x + w} M${x} 304 H${x + w} M${x} 760 H${x + w}`} stroke="#272c33" strokeWidth="1.5" />
           </g>
         ))}
       </g>
       {/* escadaria descendo para o escuro */}
       <path
         d="M1600 520 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26"
-        stroke="#34332d" strokeWidth="2" fill="none"
+        stroke="#323840" strokeWidth="2" fill="none"
       />
-      <path d="M1600 548 L880 860" stroke="#26261f" strokeWidth="1" />
+      <path d="M1600 548 L880 860" stroke="#22272d" strokeWidth="1" />
       {/* o posto avançado: uma janela acesa no pilar */}
       <g style={{ animation: 'flicker 5s ease-in-out infinite' }}>
         <circle cx="1320" cy="420" r="230" fill="url(#lamp)" />
       </g>
-      <rect x="1308" y="398" width="24" height="38" fill="#e0a34a" />
+      <rect x="1308" y="398" width="24" height="38" fill="#e5a94c" />
       <path d="M1308 417 H1332 M1320 398 V436" stroke="#5a3d17" strokeWidth="2" />
       {/* galhos secos entrando pelo alto */}
-      <g stroke="#262620" strokeWidth="3" fill="none" strokeLinecap="round">
+      <g stroke="#23282e" strokeWidth="3" fill="none" strokeLinecap="round">
         <path d="M1600 40 C1490 70 1430 40 1360 90 C1320 118 1290 108 1250 140" />
         <path d="M1440 62 C1420 30 1395 24 1370 8" />
         <path d="M1360 90 C1350 130 1330 150 1300 170" strokeWidth="2" />

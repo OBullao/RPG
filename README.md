@@ -17,7 +17,8 @@ Mesa virtual para sessões de **Tormenta 20**, com até 10 jogadores ao vivo. O 
 A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Configurar mesa → Exportar .json** para guardar uma cópia de segurança ou levar a campanha para outro computador.
 
 ### Atalhos no mapa
-- `V` mover · `R` régua · `P` ping · `M` marcadores de chão · `N` névoa (Mestre) · `O` liga e desliga a Camada do Mestre
+- `V` mover · `R` régua · `P` ping · `M` marcadores de chão · `N` névoa (Mestre) · `W` paredes e cone de visão (Mestre) · `O` liga e desliga a Camada do Mestre
+- `Q` e `E`: giram o cone de visão do token selecionado (ou arraste a bolinha âmbar na frente dele).
 - Rodinha do mouse: zoom. Arrastar o fundo (ferramenta Mover), barra de espaço + arrastar ou botão do meio: mover o mapa.
 - `Alt` + clique: ping em qualquer ferramenta. No celular: toque longo no mapa.
 - `Delete`: apaga o token (Mestre) ou o marcador selecionado.
@@ -54,6 +55,16 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Som:** música enviada pelo Mestre (até 12 MB, com repetir, pausar e voltar ao começo) e ambientes gerados no próprio navegador (chuva, vento, fogueira, caverna e mar, misturáveis), sem pesar na conexão. Cada pessoa ajusta o próprio volume. Se o navegador bloquear o som, aparece o botão **Ativar som**.
 - **Pistas:** o Mestre prepara imagem e texto, guarda e mostra na hora certa, para todos ou só para alguns. A pista abre sozinha na tela de quem recebe e fica guardada na aba Pistas. Quem não está na lista nem recebe.
 - **Celular:** painéis em tela cheia, barra de baixo com Dados, Mapa, Ficha e Pistas, toque longo para ping, campos que não dão zoom no iPhone e opção de instalar na tela inicial.
+
+### Etapa 4
+- **Biblioteca de mapas pré-montados** (botão **Mapas**, no alto): cada mapa guarda imagem, grade, tokens, marcadores, névoa e paredes. O Mestre prepara um mapa enquanto os jogadores continuam no atual e troca com **Mostrar aos jogadores**. Dá para duplicar, renomear e excluir. Tudo vai junto no .json.
+- **Paredes de visão** (ferramenta **Visão**): o Mestre desenha paredes clicando ponto a ponto, e elas grudam nos cantos da grade e nas pontas de outras paredes. Só aparecem para o Mestre, e só com a ferramenta aberta.
+- **Cone de visão por token:** ligado por mapa. Cada token tem abertura (°), alcance (m) e direção. O cone para nas paredes. Quem move o token também gira o cone, a menos que o Mestre trave.
+- **Ocultação de verdade:** com o cone ligado, o jogador só recebe os tokens que os tokens dele enxergam agora (e que não estão sob a névoa). A área já descoberta, mas fora do cone, aparece escurecida e sem tokens. As paredes nunca saem do computador do Mestre.
+- **Visão do jogador para o Mestre:** clique numa das vagas da barra de cima para ver o mapa exatamente como aquele jogador vê, ou em **Todos** para ver o que a mesa inteira enxerga.
+- **10 vagas** na barra de cima, com quem está conectado. O 11º jogador recebe o aviso de mesa cheia.
+- **Nova paleta:** grafite e ardósia, âmbar de lanterna, verde-pântano para o arcano e para o que só o Mestre vê, carmesim para dano e dourado-pálido para o crítico. Números, fórmulas e iniciativa em letra monoespaçada.
+- A imagem do token é só dele: trocar o retrato na ficha não muda o token, e vice-versa.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
@@ -93,6 +104,7 @@ src/core/   regras e estado, sem tela
   grid.ts      grade quadrada/hexagonal e distâncias
   rules.ts     perícias, condições, marcadores e cálculos de Tormenta 20
   fog.ts       saber se um ponto está sob a névoa (para não enviar o que está coberto)
+  vision.ts    cone de visão cortado pelas paredes
   ambient.ts   sons ambiente gerados com Web Audio
   persist.ts   IndexedDB + exportar/importar .json
 src/ui/     telas em React; o mapa usa react-konva

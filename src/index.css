@@ -1,26 +1,30 @@
 @import "tailwindcss";
 
-/* Posto avançado numa megaestrutura: pedra e ferro, uma lamparina como único calor. */
+/* Posto avançado numa megaestrutura: grafite e ardósia, uma lanterna âmbar como único calor,
+   verde-pântano para o arcano e o que só o Mestre vê, carmesim para sangue, dourado-pálido para o crítico. */
 @theme {
-  --color-abismo: #121311;
-  --color-fundo: #191916;
-  --color-pedra: #24231f;
-  --color-pedra-claro: #2f2e29;
-  --color-ferro: #46453f;
-  --color-ferro-claro: #6b6a61;
-  --color-osso: #e3dccb;
-  --color-cinza: #a6a194;
-  --color-lamparina: #e0a34a;
-  --color-papel: #d6c8a9;
-  --color-tinta: #2b241c;
-  --color-tinta-clara: #6b5d4a;
-  --color-seiva: #8e3324;
-  --color-seiva-claro: #d0654c;
-  --color-lodo: #3e6a5e;
-  --color-lodo-claro: #7fb4a4;
-  --color-eter: #6a7fa8;
+  --color-abismo: #0e1012;
+  --color-fundo: #16191d;
+  --color-pedra: #1d2127;
+  --color-pedra-claro: #262b32;
+  --color-ferro: #2e343d;
+  --color-ferro-claro: #4c5562;
+  --color-osso: #e6e1d6;
+  --color-cinza: #9aa3ae;
+  --color-lamparina: #e5a94c;
+  --color-ocre: #d9822b;
+  --color-critico: #e6c675;
+  --color-papel: #1a1e23;
+  --color-tinta: #e6e1d6;
+  --color-tinta-clara: #9aa3ae;
+  --color-seiva: #a62c2b;
+  --color-seiva-claro: #e0635a;
+  --color-lodo: #2a6f68;
+  --color-lodo-claro: #4a9b8e;
+  --color-eter: #4a9b8e;
   --font-gotica: "Grenze Gotisch", Georgia, serif;
   --font-sans: "Alegreya Sans", system-ui, sans-serif;
+  --font-mono: "Courier Prime", ui-monospace, monospace;
 }
 
 /* base em camada para as classes de componente e utilitárias poderem sobrescrever */
@@ -40,11 +44,11 @@ body {
 }
 * { box-sizing: border-box; }
 :focus-visible { outline: 2px solid var(--color-lamparina); outline-offset: 2px; }
-::selection { background: #e0a34a55; }
+::selection { background: #e5a94c55; }
 input, select, textarea, button { font: inherit; color: inherit; }
 ::placeholder { color: var(--color-cinza); opacity: .55; }
 .paper ::placeholder { color: var(--color-tinta-clara); opacity: .7; }
-.num { font-variant-numeric: lining-nums tabular-nums; }
+.num { font-family: var(--font-mono); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.01em; }
 h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-spacing: 0.01em; margin: 0; }
 }
 
@@ -52,7 +56,7 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
   /* Moldura de ferro: filete duplo e rebites nos cantos. Nada de cantos redondos. */
   .frame {
     border: 1px solid var(--color-ferro);
-    box-shadow: inset 0 0 0 3px var(--color-pedra), inset 0 0 0 4px #34332e;
+    box-shadow: inset 0 0 0 3px var(--color-pedra), inset 0 0 0 4px #262b32;
     background-color: var(--color-pedra);
     background-image:
       linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)),
@@ -73,8 +77,8 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
   /* Luz de lamparina: o que está ativo acende */
   .lit {
     border-color: var(--color-lamparina) !important;
-    box-shadow: 0 0 0 1px #e0a34a66, 0 0 28px -6px #e0a34a88;
-    background-image: radial-gradient(ellipse at 15% 50%, #e0a34a2e, transparent 70%);
+    box-shadow: 0 0 0 1px #e5a94c66, 0 0 28px -6px #d9822b99;
+    background-image: radial-gradient(ellipse at 15% 50%, #e5a94c26, transparent 70%);
   }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.4em;
@@ -85,8 +89,8 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
   .btn:hover:not(:disabled) { border-color: var(--color-ferro-claro); background: #38362f; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn[aria-pressed="true"] { border-color: var(--color-lamparina); color: var(--color-lamparina); background: #2f2a1f; }
-  .btn-lamp { border-color: var(--color-lamparina); color: #1a140a; background: var(--color-lamparina); font-weight: 700; }
-  .btn-lamp:hover:not(:disabled) { background: #eab460; border-color: #eab460; }
+  .btn-lamp { border-color: var(--color-ocre); color: var(--color-abismo); background: var(--color-ocre); font-weight: 700; }
+  .btn-lamp:hover:not(:disabled) { background: var(--color-lamparina); border-color: var(--color-lamparina); }
   .btn-danger:hover:not(:disabled) { border-color: var(--color-seiva-claro); color: var(--color-seiva-claro); }
   .field {
     width: 100%; min-height: 34px; padding: 4px 8px;
@@ -100,27 +104,27 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
     background-color: var(--color-papel);
     color: var(--color-tinta);
     background-image:
-      radial-gradient(ellipse at 50% 35%, transparent 55%, #2b241c55 100%),
-      repeating-linear-gradient(0deg, transparent 0 27px, #2b241c14 27px 28px);
+      radial-gradient(ellipse at 50% 35%, transparent 55%, #0000004d 100%),
+      repeating-linear-gradient(0deg, transparent 0 27px, #e6e1d609 27px 28px);
   }
   .paper .label { color: var(--color-tinta-clara); }
   .paper-field {
     width: 100%; min-height: 30px; padding: 2px 4px;
-    background: transparent; border: 0; border-bottom: 1px solid #2b241c66;
+    background: transparent; border: 0; border-bottom: 1px solid #e6e1d633;
   }
   .paper-field:disabled { border-bottom-style: dotted; opacity: 1; color: var(--color-tinta); }
-  .paper-field:focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 1px; }
-  .paper .btn { background: transparent; border-color: #2b241c66; }
-  .paper .btn:hover:not(:disabled) { background: #2b241c14; border-color: var(--color-tinta); }
+  .paper-field:focus-visible { outline: 2px solid var(--color-lamparina); outline-offset: 1px; }
+  .paper .btn { background: transparent; border-color: #e6e1d633; }
+  .paper .btn:hover:not(:disabled) { background: #e6e1d60d; border-color: var(--color-ferro-claro); }
 }
 
 /* 20 natural: a lamparina chameja. 1 natural: a tinta se espalha. */
 @keyframes flare {
-  0% { box-shadow: 0 0 0 0 #e0a34a00; background-color: #e0a34a00; }
-  25% { box-shadow: 0 0 60px 14px #e0a34acc; background-color: #e0a34a40; }
-  100% { box-shadow: 0 0 22px -4px #e0a34a88; background-color: #e0a34a14; }
+  0% { box-shadow: 0 0 0 0 #e6c67500; background-color: #e6c67500; }
+  25% { box-shadow: 0 0 60px 14px #e6c675cc; background-color: #e6c67540; }
+  100% { box-shadow: 0 0 22px -4px #e6c67588; background-color: #e6c67514; }
 }
-.flare { animation: flare 1.4s ease-out both; border-color: var(--color-lamparina) !important; }
+.flare { animation: flare 1.4s ease-out both; border-color: var(--color-critico) !important; }
 @keyframes stain { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .stain { position: relative; isolation: isolate; }
 .stain::before {

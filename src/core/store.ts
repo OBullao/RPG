@@ -15,6 +15,8 @@ export type Session = {
   volume: number // volume geral deste navegador (0 a 1)
   audioBlocked: boolean // o navegador ainda não liberou o som (falta um clique)
   toasts: { id: number; text: string }[]
+  editScene?: Id // Mestre preparando outro mapa (vazio = o ao vivo)
+  viewAs?: Id // Mestre vendo como um jogador (ou '*', todos)
 }
 
 const savedVolume = () => {

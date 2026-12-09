@@ -14,7 +14,7 @@ export type Grid = {
   offsetY: number
 }
 
-export type Scene = { mapAsset?: Id; mapScale: number; grid: Grid }
+export type Scene = { mapAsset?: Id; mapScale: number; grid: Grid; vision?: boolean /* cone de visão ligado neste mapa */ }
 
 export type Bars = { pv: number; pvMax: number; pm: number; pmMax: number }
 
@@ -32,6 +32,9 @@ export type Token = {
   showBars: boolean // jogadores veem PV/PM?
   conditions?: string[] // nomes de CONDITIONS (rules.ts)
   layer?: 'gm' // Camada do Mestre: nunca sai do computador do Mestre
+  facing?: number // para onde olha, em graus (0 = direita, -90 = para cima)
+  vision?: { angle: number; range: number } // cone de visão: abertura em graus, alcance em metros
+  lockFacing?: boolean // só o Mestre gira o cone
 }
 
 export type MarkerKind = 'acido' | 'fogo' | 'gelo' | 'armadilha' | 'magia' | 'escuridao' | 'outro'
@@ -127,15 +130,26 @@ export type Audio = {
   ambient: Partial<Record<Ambient, number>> // volume de cada som ambiente gerado no navegador
 }
 
+export type Fog = { enabled: boolean; ops: FogOp[] }
+
+/** Um mapa pré-montado. Paredes: segmentos [x1, y1, x2, y2] que bloqueiam a visão. */
+export type SceneData = { id: Id; name: string; scene: Scene; tokens: Record<Id, Token>; markers: Record<Id, Marker>; fog: Fog; walls: number[][] }
+
 export type Campaign = {
   v: 1
   id: Id
   code: string // código da sala
   name: string
+  // mapa ao vivo (o que os jogadores veem) fica aqui em cima; os outros, guardados em scenes
+  sceneId: Id
+  sceneName: string
   scene: Scene
   tokens: Record<Id, Token>
   markers: Record<Id, Marker>
-  fog: { enabled: boolean; ops: FogOp[] }
+  fog: Fog
+  walls: number[][]
+  scenes: Record<Id, SceneData>
+  sight?: number[][] // só na versão de um jogador: o que os tokens dele enxergam agora
   characters: Record<Id, Character>
   players: Record<Id, Player>
   secrets?: Record<Id, string> // só no Mestre: segredo de cada jogador, para ninguém se passar por outro
@@ -147,16 +161,29 @@ export type Campaign = {
   gmNotes?: string // só no Mestre
 }
 
-export type Action =
-  | { type: 'campaign/patch'; patch: { name?: string } }
+/** Ações que mexem num mapa. Sem `scene`, valem para o mapa que o Mestre está editando (ou o ao vivo). */
+export type SceneAction = (
   | { type: 'scene/patch'; patch: Partial<Scene> }
+  | { type: 'scene/rename'; name: string }
   | { type: 'token/upsert'; token: Token }
   | { type: 'token/patch'; id: Id; patch: Partial<Token> }
   | { type: 'token/remove'; id: Id }
   | { type: 'marker/upsert'; marker: Marker }
   | { type: 'marker/remove'; id: Id }
   | { type: 'fog/op'; op: FogOp }
-  | { type: 'fog/set'; fog: Campaign['fog'] }
+  | { type: 'fog/set'; fog: Fog }
+  | { type: 'wall/add'; walls: number[][] }
+  | { type: 'wall/set'; walls: number[][] }
+) & { scene?: Id }
+
+export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upsert', 'token/patch', 'token/remove', 'marker/upsert', 'marker/remove', 'fog/op', 'fog/set', 'wall/add', 'wall/set'])
+
+export type Action =
+  | SceneAction
+  | { type: 'campaign/patch'; patch: { name?: string } }
+  | { type: 'scenes/add'; data: SceneData }
+  | { type: 'scenes/activate'; id: Id }
+  | { type: 'scenes/remove'; id: Id }
   | { type: 'char/upsert'; char: Character }
   | { type: 'char/patch'; id: Id; patch: Partial<Character> }
   | { type: 'char/remove'; id: Id }

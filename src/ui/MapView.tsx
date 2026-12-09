@@ -3,15 +3,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
 import { hexCenter, markerText, metersText, pathCells, snapMarker, snapPoint } from '../core/grid'
 import { dispatch, sendEvent } from '../core/net'
-import { GM, canEditMarker, canMove } from '../core/reducer'
+import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
+import { useMapCampaign } from './useMap'
+import { DEFAULT_FACING, tokenVision } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark'
+export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark' | 'wall'
+export type WallSettings = { mode: 'draw' | 'erase' }
 export type FogSettings = { mode: 'reveal' | 'hide'; kind: 'brush' | 'rect' | 'poly'; cells: number }
 export type MarkSettings = { kind: MarkerKind; shape: MarkerShape }
 export type View = { x: number; y: number; scale: number; w: number; h: number }
@@ -23,8 +26,8 @@ export const viewCenter = () => {
   return { x: (v.w / 2 - v.x) / v.scale, y: (v.h / 2 - v.y) / v.scale }
 }
 
-const LAMP = '#e0a34a'
-const GM_LAYER = '#7fb4a4'
+const LAMP = '#e5a94c'
+const GM_LAYER = '#4a9b8e'
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 /** Tira pontos repetidos seguidos (sobram do duplo clique). */
 const dedupe = (p: number[]) => {
@@ -39,18 +42,23 @@ type Props = {
   tool: Tool
   fog: FogSettings
   mark: MarkSettings
+  wall: WallSettings
   gmLayer: boolean // o que o Mestre cria agora vai para a Camada do Mestre
   selected: Id | null
   onSelect: (id: Id | null) => void
   shareRuler: boolean
 }
 
-export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, shareRuler }: Props) {
-  const c = useSession((s) => s.campaign)!
+export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSelect, shareRuler }: Props) {
+  const c = useMapCampaign()
   const me = useSession((s) => s.me)
+  const viewAs = useSession((s) => s.viewAs)
   const assets = useSession((s) => s.assets)
-  const isGm = me === GM
-  const myName = isGm ? 'Mestre' : c.players[me]?.name ?? 'Jogador'
+  const realGm = me === GM
+  const readOnly = realGm && !!viewAs // Mestre na visão de um jogador: só olha
+  const isGm = realGm && !viewAs
+  const who = viewAs ?? me // de quem é o ponto de vista desenhado
+  const myName = realGm ? 'Mestre' : c.players[me]?.name ?? 'Jogador'
   const g = c.scene.grid
   const wrap = useRef<HTMLDivElement>(null)
   const stage = useRef<Konva.Stage>(null)
@@ -60,8 +68,8 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
   const mapW = mapImg ? mapImg.width * c.scene.mapScale : 2100
   const mapH = mapImg ? mapImg.height * c.scene.mapScale : 1400
   viewport.current = { ...view, ...size }
-  const canPing = isGm || c.perms.ping
-  const canRuler = isGm || c.perms.ruler
+  const canPing = realGm || c.perms.ping
+  const canRuler = realGm || c.perms.ruler
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
@@ -108,6 +116,7 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
         setRuler(null)
         setDraft(null)
         setMarkDraft(null)
+        setWallDraft(null)
       }
     }
     window.addEventListener('keydown', k)
@@ -121,6 +130,9 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
   const [ruler, setRuler] = useState<{ points: number[]; live: boolean } | null>(null)
   const [draft, setDraft] = useState<FogOp | null>(null)
   const [markDraft, setMarkDraft] = useState<Marker | null>(null)
+  const [wallDraft, setWallDraft] = useState<number[] | null>(null)
+  const [rot, setRot] = useState<{ id: Id; facing: number } | null>(null)
+  const [hover, setHover] = useState<Id | null>(null)
   const down = useRef<{ x: number; y: number } | null>(null)
   const drawing = useRef(false)
   const rel = () => stage.current!.getRelativePointerPosition()!
@@ -129,7 +141,28 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
     setRuler(null)
     setDraft(null)
     setMarkDraft(null)
+    setWallDraft(null)
   }, [tool])
+
+  // ponta de parede: gruda numa ponta existente ou no canto da grade
+  const snapWall = (x: number, y: number): [number, number] => {
+    const near = 12 / view.scale
+    for (const w of c.walls)
+      for (const [ex, ey] of [[w[0], w[1]], [w[2], w[3]]]) if (Math.hypot(ex - x, ey - y) < near) return [ex, ey]
+    if (g.snap && g.type === 'square') return [Math.round((x - g.offsetX) / g.size) * g.size + g.offsetX, Math.round((y - g.offsetY) / g.size) * g.size + g.offsetY]
+    return [Math.round(x), Math.round(y)]
+  }
+  const wallNear = (x: number, y: number) => {
+    let best = -1, bd = 10 / view.scale
+    c.walls.forEach(([x1, y1, x2, y2], i) => {
+      const dx = x2 - x1, dy = y2 - y1
+      const len = dx * dx + dy * dy
+      const t = len ? clamp(((x - x1) * dx + (y - y1) * dy) / len, 0, 1) : 0
+      const d = Math.hypot(x1 + t * dx - x, y1 + t * dy - y)
+      if (d < bd) (bd = d), (best = i)
+    })
+    return best
+  }
 
   // régua compartilhada com a mesa
   const lastRuler = useRef(0)
@@ -157,6 +190,18 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
     if (btn !== 0 || space.current) return
     const p = rel()
     if (('altKey' in e.evt && e.evt.altKey) || tool === 'ping') return void ping(p.x, p.y)
+    if (readOnly && tool !== 'ruler') return void (e.target === stage.current && onSelect(null))
+    if (tool === 'wall' && isGm) {
+      if (wall.mode === 'erase') {
+        const i = wallNear(p.x, p.y)
+        if (i >= 0) dispatch({ type: 'wall/set', walls: c.walls.filter((_, j) => j !== i) })
+        return
+      }
+      const [x, y] = snapWall(p.x, p.y)
+      if (wallDraft && Math.hypot(x - wallDraft[0], y - wallDraft[1]) > 2) dispatch({ type: 'wall/add', walls: [[wallDraft[0], wallDraft[1], x, y]] })
+      setWallDraft([x, y, x, y]) // a próxima parede começa onde esta terminou
+      return
+    }
     if ('touches' in e.evt && tool === 'select') {
       down.current = p
       cancelLong()
@@ -188,6 +233,10 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
     const p = rel()
     if (down.current && tool === 'select' && Math.hypot(p.x - down.current.x, p.y - down.current.y) * view.scale > 12) cancelLong()
     if (ruler?.live) setRuler((r) => r && { ...r, points: [...r.points.slice(0, -2), p.x, p.y] })
+    if (wallDraft) {
+      const [x, y] = snapWall(p.x, p.y)
+      setWallDraft((w) => w && [w[0], w[1], x, y])
+    }
     if (markDraft && drawing.current) setMarkDraft((m) => m && { ...m, points: [m.points[0], m.points[1], p.x, p.y] })
     if (!draft) return
     if (draft.kind === 'brush' && drawing.current) setDraft((d) => d && { ...d, points: [...d.points, p.x, p.y] })
@@ -221,6 +270,7 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
   }
 
   const onDbl = () => {
+    setWallDraft(null)
     if (ruler?.live) setRuler({ points: dedupe(ruler.points), live: false })
     if (draft?.kind === 'poly') {
       commitFog({ ...draft, points: dedupe(draft.points) })
@@ -272,8 +322,22 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
   const activeTokenId = c.initiative.entries[c.initiative.turn]?.tokenId
   const tokens = Object.values(c.tokens).sort((a, b) => (a.id === selected ? 1 : b.id === selected ? -1 : b.size - a.size))
   const markers = Object.values(c.markers)
-  const fogFill = isGm ? '#0c1a16' : '#0a0a09'
-  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair' }[tool]
+  const fogFill = isGm ? '#0b1917' : '#08090a'
+  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair', wall: wall.mode === 'erase' ? 'not-allowed' : 'crosshair' }[tool]
+  const vision = !!c.scene.vision
+  const facingOf = (t: Token) => (rot?.id === t.id ? rot.facing : t.facing ?? DEFAULT_FACING)
+  // cones que o Mestre vê: dos tokens de jogadores e do selecionado (calculados aqui, com a posição ao vivo do arrasto)
+  const gmCones = isGm && vision
+    ? tokens
+        .filter((t) => t.id === selected || canMove(c, ALL, t))
+        .map((t) => {
+          const pos = drag?.id === t.id ? drag : t
+          return { id: t.id, poly: tokenVision(c, { ...t, x: pos.x, y: pos.y, facing: facingOf(t) }) }
+        })
+    : []
+  const sel = selected ? c.tokens[selected] : undefined
+  const handle = sel && vision && !readOnly && tool === 'select' && canRotate(c, who, sel) ? sel : undefined
+  const hovered = hover ? c.tokens[hover] : undefined
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-abismo" style={{ cursor, touchAction: 'none' }}>
@@ -311,7 +375,7 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
           onContextMenu={(e) => e.evt.preventDefault()}
         >
           <Layer listening={false}>
-            {mapImg ? <KImage image={mapImg} width={mapW} height={mapH} /> : <Rect width={mapW} height={mapH} fill="#191916" />}
+            {mapImg ? <KImage image={mapImg} width={mapW} height={mapH} /> : <Rect width={mapW} height={mapH} fill="#16191d" />}
             {g.show && (
               <Shape
                 stroke={g.color}
@@ -328,6 +392,15 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
             )}
           </Layer>
 
+          {vision && (
+            <Layer listening={false}>
+              {!isGm && c.sight?.map((p, i) => <Line key={i} points={p} closed fill={LAMP} opacity={0.07} />)}
+              {gmCones.map(({ id, poly }) => (
+                <Line key={id} points={poly} closed fill={GM_LAYER} opacity={0.12} stroke={GM_LAYER} strokeWidth={1.5} dash={[6, 4]} strokeScaleEnabled={false} />
+              ))}
+            </Layer>
+          )}
+
           <Layer>
             {markers.map((m) => (
               <MarkerNode
@@ -336,7 +409,7 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
                 g={g}
                 scale={view.scale}
                 selected={m.id === selected}
-                draggable={tool === 'select' && canEditMarker(me, m)}
+                draggable={!readOnly && tool === 'select' && canEditMarker(who, m)}
                 listening={tool === 'select'}
                 onDown={() => onSelect(m.id)}
                 onMoved={(dx, dy) => {
@@ -350,10 +423,16 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
             {markDraft && <MarkerNode m={{ ...markDraft, points: snapMarker(g, markDraft.shape, markDraft.points) }} g={g} scale={view.scale} selected={false} draggable={false} listening={false} />}
           </Layer>
 
+          {/* fora do cone: o jogador vê o mapa já descoberto, escurecido e sem tokens; fica abaixo dos tokens para não apagar o próprio */}
+          <Layer listening={false} visible={vision && !isGm}>
+            <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0e1012" opacity={0.72} />
+            {c.sight?.map((p, i) => <Line key={i} points={p} closed fill="#000" globalCompositeOperation="destination-out" />)}
+          </Layer>
+
           <Layer>
             {tokens.map((t) => {
               const pos = drag?.id === t.id ? drag : t
-              const movable = tool === 'select' && canMove(c, me, t)
+              const movable = !readOnly && tool === 'select' && canMove(c, who, t)
               return (
                 <TokenNode
                   key={t.id}
@@ -364,7 +443,9 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
                   scale={view.scale}
                   img={assets[t.asset ?? '']}
                   bars={tokenBars(c, t)}
-                  showBars={t.showBars || canMove(c, me, t)}
+                  showBars={t.showBars || canMove(c, who, t)}
+                  facing={vision ? facingOf(t) : undefined}
+                  onHover={(on) => setHover(on ? t.id : null)}
                   selected={t.id === selected}
                   active={t.id === activeTokenId}
                   draggable={movable}
@@ -396,12 +477,45 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
             {draft && <FogShape op={draft} fill={fogFill} />}
           </Layer>
 
+          {(handle || (isGm && tool === 'wall')) && (
+            <Layer>
+              {isGm && tool === 'wall' && (
+                <>
+                  {c.walls.map((w, i) => (
+                    <Group key={i} listening={false}>
+                      <Line points={w} stroke="#0e1012" strokeWidth={6} strokeScaleEnabled={false} lineCap="round" />
+                      <Line points={w} stroke={wall.mode === 'erase' ? '#d0584f' : GM_LAYER} strokeWidth={3} strokeScaleEnabled={false} lineCap="round" />
+                      <Circle x={w[0]} y={w[1]} radius={3.5 / view.scale} fill={GM_LAYER} />
+                      <Circle x={w[2]} y={w[3]} radius={3.5 / view.scale} fill={GM_LAYER} />
+                    </Group>
+                  ))}
+                  {wallDraft && <Line points={wallDraft} stroke={GM_LAYER} strokeWidth={2} dash={[8, 5]} strokeScaleEnabled={false} listening={false} />}
+                </>
+              )}
+              {handle && (
+                <RotateHandle
+                  t={drag?.id === handle.id ? { ...handle, x: drag.x, y: drag.y } : handle}
+                  facing={facingOf(handle)}
+                  dist={((handle.size * g.size) / 2) * 0.92 + 26 / view.scale}
+                  scale={view.scale}
+                  onRotate={(f, done) => {
+                    setRot(done ? null : { id: handle.id, facing: f })
+                    if (done || Date.now() - lastSend.current > 80) {
+                      lastSend.current = Date.now()
+                      dispatch({ type: 'token/patch', id: handle.id, patch: { facing: f } })
+                    }
+                  }}
+                />
+              )}
+            </Layer>
+          )}
+
           <Layer listening={false}>
             {draft && (
               <Line points={draft.points} closed={draft.kind !== 'brush'} stroke="#7fb4a4" strokeWidth={1.5} dash={[6, 4]} strokeScaleEnabled={false} />
             )}
             {Object.entries(rulers).map(([by, r]) => (
-              <RulerShape key={by} points={r.points} color="#a6a194" label={`${r.name}: ${metersText(pathCells(g, r.points), g)}`} scale={view.scale} />
+              <RulerShape key={by} points={r.points} color="#9aa3ae" label={`${r.name}: ${metersText(pathCells(g, r.points), g)}`} scale={view.scale} />
             ))}
             {ruler && <RulerShape points={ruler.points} color={LAMP} label={metersText(pathCells(g, ruler.points), g)} scale={view.scale} />}
             {pings.map((p) => (
@@ -409,6 +523,15 @@ export default function MapView({ tool, fog, mark, gmLayer, selected, onSelect, 
             ))}
           </Layer>
         </Stage>
+      )}
+      {hovered && (hovered.conditions?.length ?? 0) > 0 && (
+        <div
+          className="frame pointer-events-none absolute z-10 px-2 py-1 text-sm max-w-64"
+          style={{ left: view.x + hovered.x * view.scale + ((hovered.size * g.size) / 2) * view.scale + 8, top: view.y + hovered.y * view.scale - 12 }}
+          role="tooltip"
+        >
+          <span className="font-bold">{hovered.name}</span>: {hovered.conditions!.join(', ')}
+        </div>
       )}
       {/* escuridão nas bordas: a mesa é iluminada só pela lamparina */}
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 55%, #00000099 100%)' }} />
@@ -482,7 +605,7 @@ function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMov
   const style = {
     fill: def.color,
     opacity: 1,
-    stroke: selected ? LAMP : m.layer === 'gm' ? GM_LAYER : dark ? '#6b6a61' : def.color,
+    stroke: selected ? LAMP : m.layer === 'gm' ? GM_LAYER : dark ? '#4c5562' : def.color,
     strokeWidth: selected ? 3 : 2,
     strokeScaleEnabled: false,
     dash: m.layer === 'gm' || m.kind === 'armadilha' ? [8, 5] : undefined,
@@ -543,7 +666,7 @@ function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMov
         width={200 / scale}
         align="center"
         fontSize={12 / scale}
-        fill="#e3dccb"
+        fill="#e6e1d6"
         shadowColor="#000"
         shadowBlur={4}
         shadowOpacity={1}
@@ -564,8 +687,8 @@ function RulerShape({ points, color, label, scale }: { points: number[]; color: 
       <Line points={points} stroke={color} strokeWidth={2} dash={[10, 6]} strokeScaleEnabled={false} />
       {dots}
       <Label x={points[n - 2]} y={points[n - 1] - 12 / scale} scaleX={1 / scale} scaleY={1 / scale}>
-        <Tag fill="#121311" stroke={color} strokeWidth={1} pointerDirection="down" pointerWidth={10} pointerHeight={6} />
-        <Text text={label} padding={6} fontSize={14} fill="#e3dccb" fontFamily="Alegreya Sans" />
+        <Tag fill="#0e1012" stroke={color} strokeWidth={1} pointerDirection="down" pointerWidth={10} pointerHeight={6} />
+        <Text text={label} padding={6} fontSize={14} fill="#e6e1d6" fontFamily="Alegreya Sans" />
       </Label>
     </Group>
   )
@@ -586,7 +709,7 @@ function Ping({ x, y, by, scale }: { x: number; y: number; by: string; scale: nu
         <Circle radius={42 / scale} stroke={LAMP} strokeWidth={2} strokeScaleEnabled={false} />
       </Group>
       <Circle radius={5 / scale} fill={LAMP} />
-      <Text text={by} y={10 / scale} x={-60 / scale} width={120 / scale} align="center" fontSize={13 / scale} fill="#e3dccb" />
+      <Text text={by} y={10 / scale} x={-60 / scale} width={120 / scale} align="center" fontSize={13 / scale} fill="#e6e1d6" />
     </Group>
   )
 }
@@ -611,9 +734,11 @@ type TokenProps = {
   onOpen: () => void
   onDragMove: (x: number, y: number) => void
   onDragEnd: (x: number, y: number) => void
+  facing?: number
+  onHover?: (on: boolean) => void
 }
 
-function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active, draggable, onDown, onOpen, onDragMove, onDragEnd }: TokenProps) {
+function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active, draggable, onDown, onOpen, onDragMove, onDragEnd, facing, onHover }: TokenProps) {
   const image = useImage(img)
   const r = ((t.size * cell) / 2) * 0.92
   const side = image ? Math.min(image.width, image.height) : 0
@@ -622,7 +747,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
   const bar = (yy: number, v: number, max: number, color: string) =>
     max > 0 && (
       <>
-        <Rect x={-r} y={yy} width={r * 2} height={5} fill="#0a0a09" />
+        <Rect x={-r} y={yy} width={r * 2} height={5} fill="#08090a" />
         <Rect x={-r} y={yy} width={r * 2 * clamp(v / max, 0, 1)} height={5} fill={color} />
       </>
     )
@@ -643,6 +768,8 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
       onDblTap={onOpen}
       onDragMove={(e) => onDragMove(e.target.x(), e.target.y())}
       onDragEnd={(e) => onDragEnd(e.target.x(), e.target.y())}
+      onMouseEnter={() => onHover?.(true)}
+      onMouseLeave={() => onHover?.(false)}
     >
       {active && (
         <Circle
@@ -650,12 +777,12 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
           listening={false}
           fillRadialGradientStartRadius={0}
           fillRadialGradientEndRadius={r * 2.6}
-          fillRadialGradientColorStops={[0, 'rgba(224,163,74,0.55)', 0.4, 'rgba(224,163,74,0.18)', 1, 'rgba(224,163,74,0)']}
+          fillRadialGradientColorStops={[0, 'rgba(229,169,76,0.55)', 0.4, 'rgba(229,169,76,0.18)', 1, 'rgba(229,169,76,0)']}
         />
       )}
       <Circle
         radius={r}
-        fill="#24231f"
+        fill="#1d2127"
         stroke={selected ? LAMP : hidden ? GM_LAYER : t.color}
         strokeWidth={selected ? 4 : 3}
         dash={hidden ? [6, 4] : undefined}
@@ -663,33 +790,45 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         shadowBlur={10}
         shadowOpacity={0.7}
       />
+      {facing !== undefined && (
+        <Line
+          points={[r + 9, 0, r + 1, -6, r + 1, 6]}
+          rotation={facing}
+          closed
+          fill={LAMP}
+          stroke="#0e1012"
+          strokeWidth={1}
+          strokeScaleEnabled={false}
+          listening={false}
+        />
+      )}
       {image ? (
         <Group clipFunc={(ctx) => ctx.arc(0, 0, r - 2, 0, Math.PI * 2)}>
           <KImage image={image} x={-r} y={-r} width={r * 2} height={r * 2} crop={crop} />
         </Group>
       ) : (
-        <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="Grenze Gotisch" fill="#e3dccb" listening={false} />
+        <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="Grenze Gotisch" fill="#e6e1d6" listening={false} />
       )}
       {conds.length > 0 && (
         <Group y={-r - badge * 0.55} x={-rowW / 2} listening={false}>
           {shown.map((k, i) => (
             <Group key={k.name} x={i * (badge + 2)}>
-              <Rect width={badge} height={badge} fill={k.color} stroke="#0a0a09" strokeWidth={1} strokeScaleEnabled={false} />
-              <Text text={k.short} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.55} fontStyle="bold" fill="#f3ecdb" />
+              <Rect width={badge} height={badge} fill={k.color} stroke="#08090a" strokeWidth={1} strokeScaleEnabled={false} />
+              <Text text={k.short} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.55} fontStyle="bold" fill="#f2eee6" />
             </Group>
           ))}
           {conds.length > shown.length && (
             <Group x={shown.length * (badge + 2)}>
-              <Rect width={badge} height={badge} fill="#24231f" stroke="#6b6a61" strokeWidth={1} strokeScaleEnabled={false} />
-              <Text text={`+${conds.length - shown.length}`} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.5} fill="#e3dccb" />
+              <Rect width={badge} height={badge} fill="#1d2127" stroke="#4c5562" strokeWidth={1} strokeScaleEnabled={false} />
+              <Text text={`+${conds.length - shown.length}`} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.5} fill="#e6e1d6" />
             </Group>
           )}
         </Group>
       )}
       {showBars && (
         <Group y={r + 4} listening={false}>
-          {bar(0, bars.pv, bars.pvMax, '#b8432e')}
-          {bar(7, bars.pm, bars.pmMax, '#6a7fa8')}
+          {bar(0, bars.pv, bars.pvMax, '#a62c2b')}
+          {bar(7, bars.pm, bars.pmMax, '#4a9b8e')}
         </Group>
       )}
       <Text
@@ -699,12 +838,44 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         width={r * 4}
         align="center"
         fontSize={Math.min(13 / scale, r * 0.75)}
-        fill="#e3dccb"
+        fill="#e6e1d6"
         shadowColor="#000"
         shadowBlur={4}
         shadowOpacity={1}
         listening={false}
       />
     </Group>
+  )
+}
+
+/** Alça para girar o cone de visão do token selecionado. */
+function RotateHandle({ t, facing, dist, scale, onRotate }: { t: Token; facing: number; dist: number; scale: number; onRotate: (facing: number, done: boolean) => void }) {
+  const a = (facing * Math.PI) / 180
+  const at = { x: t.x + Math.cos(a) * dist, y: t.y + Math.sin(a) * dist }
+  const angleOf = (x: number, y: number) => Math.round((Math.atan2(y - t.y, x - t.x) * 180) / Math.PI)
+  return (
+    <>
+      <Line points={[t.x, t.y, at.x, at.y]} stroke={LAMP} strokeWidth={1.5} dash={[4, 4]} strokeScaleEnabled={false} listening={false} />
+      <Circle
+        x={at.x}
+        y={at.y}
+        radius={9 / scale}
+        fill={LAMP}
+        stroke="#0e1012"
+        strokeWidth={2}
+        strokeScaleEnabled={false}
+        draggable
+        hitStrokeWidth={14}
+        onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'grab')}
+        onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
+        onDragMove={(e) => onRotate(angleOf(e.target.x(), e.target.y()), false)}
+        onDragEnd={(e) => {
+          const f = angleOf(e.target.x(), e.target.y())
+          const b = (f * Math.PI) / 180
+          e.target.position({ x: t.x + Math.cos(b) * dist, y: t.y + Math.sin(b) * dist })
+          onRotate(f, true)
+        }}
+      />
+    </>
   )
 }
