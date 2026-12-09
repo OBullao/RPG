@@ -93,7 +93,7 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <label className="flex items-center gap-2"><input type="checkbox" checked={g.show} onChange={(e) => setGrid({ show: e.target.checked })} /> Mostrar grade</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={g.snap} onChange={(e) => setGrid({ snap: e.target.checked })} /> Alinhar tokens à grade</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={g.snap} onChange={(e) => setGrid({ snap: e.target.checked })} /> Alinhar marcadores de chão à grade</label>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <label>

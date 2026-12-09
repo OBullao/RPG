@@ -14,7 +14,7 @@ export type Grid = {
   offsetY: number
 }
 
-export type Scene = { mapAsset?: Id; mapScale: number; grid: Grid; vision?: boolean /* cone de visão ligado neste mapa */ }
+export type Scene = { mapAsset?: Id; mapScale: number; grid: Grid; vision?: boolean /* cone de visão ligado neste mapa */; dark?: boolean /* mapa escuro: sem visão no escuro, 1/3 do alcance */ }
 
 export type Bars = { pv: number; pvMax: number; pm: number; pmMax: number }
 
@@ -35,9 +35,10 @@ export type Token = {
   facing?: number // para onde olha, em graus (0 = direita, -90 = para cima)
   vision?: { angle: number; range: number } // cone de visão: abertura em graus, alcance em metros
   lockFacing?: boolean // só o Mestre gira o cone
+  darkvision?: boolean // visão no escuro (vale quando o token não tem ficha ligada)
 }
 
-export type MarkerKind = 'acido' | 'fogo' | 'gelo' | 'armadilha' | 'magia' | 'escuridao' | 'outro'
+export type MarkerKind = 'acido' | 'fogo' | 'gelo' | 'nevoa' | 'armadilha' | 'magia' | 'escuridao' | 'outro'
 export type MarkerShape = 'circle' | 'square' | 'cone' | 'line'
 /** Marcador de chão. points = [x1, y1, x2, y2]: centro/origem e o ponto que define tamanho e direção. */
 export type Marker = {
@@ -85,6 +86,8 @@ export type Character = {
   items: Item[]
   money: number // T$
   notes: string // só o dono e o Mestre recebem
+  visionRange?: number // alcance de visão em metros (cone do token ligado a esta ficha)
+  darkvision?: boolean // visão no escuro
 }
 
 export type Roll = {

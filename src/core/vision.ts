@@ -70,16 +70,29 @@ export function visionPolygon(x: number, y: number, facing: number, fov: number,
   return pts
 }
 
-/** Visão do token no mapa ao vivo da campanha (vazio se o mapa não usa cone). */
-export function tokenVision(c: Pick<Campaign, 'scene' | 'walls'>, t: Token): number[] {
-  const v = t.vision ?? DEFAULT_VISION
-  const g = c.scene.grid
-  return visionPolygon(t.x, t.y, t.facing ?? DEFAULT_FACING, v.angle, (v.range / g.meters) * g.size, c.walls)
+type VisionCtx = Pick<Campaign, 'scene' | 'walls' | 'characters'>
+
+/**
+ * Alcance efetivo em metros. Token ligado a uma ficha usa o alcance e a visão no escuro da ficha;
+ * sem ficha, os do próprio token. Em mapa escuro, quem não tem visão no escuro enxerga 1/3.
+ */
+export function visionRange(c: Omit<VisionCtx, 'walls'>, t: Token): number {
+  const ch = t.characterId ? c.characters[t.characterId] : undefined
+  const base = (ch ? ch.visionRange : t.vision?.range) ?? DEFAULT_VISION.range
+  const dark = ch ? ch.darkvision : t.darkvision
+  return c.scene.dark && !dark ? base / 3 : base
 }
+
+/** Polígono do que o token enxerga agora no mapa (cone cortado pelas paredes). */
+export function tokenVision(c: VisionCtx, t: Token): number[] {
+  const g = c.scene.grid
+  return visionPolygon(t.x, t.y, t.facing ?? DEFAULT_FACING, (t.vision ?? DEFAULT_VISION).angle, (visionRange(c, t) / g.meters) * g.size, c.walls)
+}
+
+export const pointSeen = (polys: number[][], x: number, y: number) => polys.some((p) => p.length >= 6 && inPoly(p, x, y))
 
 /** Algum dos polígonos alcança o token (centro ou beiradas)? */
 export function seenBy(polys: number[][], t: Token, g: Grid) {
   const r = (t.size * g.size) / 2 * 0.7
-  const probes = [[t.x, t.y], [t.x + r, t.y], [t.x - r, t.y], [t.x, t.y + r], [t.x, t.y - r]]
-  return polys.some((p) => p.length >= 6 && probes.some(([px, py]) => inPoly(p, px, py)))
+  return [[t.x, t.y], [t.x + r, t.y], [t.x - r, t.y], [t.x, t.y + r], [t.x, t.y - r]].some(([px, py]) => pointSeen(polys, px, py))
 }

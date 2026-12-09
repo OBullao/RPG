@@ -66,6 +66,15 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Nova paleta:** grafite e ardósia, âmbar de lanterna, verde-pântano para o arcano e para o que só o Mestre vê, carmesim para dano e dourado-pálido para o crítico. Números, fórmulas e iniciativa em letra monoespaçada.
 - A imagem do token é só dele: trocar o retrato na ficha não muda o token, e vice-versa.
 
+### Etapa 5
+- **Movimento livre:** tokens e paredes vão para qualquer ponto, sem grudar na grade. A grade é só um guia visual (e ainda alinha os marcadores de chão, se você quiser).
+- **Paredes livres:** em qualquer ponto e ângulo. Só grudam na ponta de outra parede, para fechar contornos.
+- **O cone dissolve a névoa:** o que o token enxerga fica limpo para quem o controla, com mapa e tokens, mesmo sob a névoa. Com o cone ligado e a névoa desligada, tudo fora dos cones fica escuro. O Mestre vê o recorte na própria névoa, e o contorno do cone do token selecionado.
+- **Visão na ficha:** alcance em metros e visão no escuro (Sim/Não), na aba Status. Com **Mapa escuro** ligado (ferramenta Visão), quem não tem visão no escuro enxerga 1/3 do alcance (30 m viram 10 m) e o cone encolhe na hora. Token sem ficha tem esses ajustes no próprio painel.
+- **20 e 1 natural no centro da tela:** o 20 aparece com asas de anjo, raios de luz e relâmpagos amarelos; o 1, com uma caveira atrás. Toda a mesa vê; a rolagem oculta, só o Mestre.
+- **Marcador de chão Névoa** (nuvem que esconde a área).
+- **Acabamento:** barras de rolagem de ferro, abas gravadas que acendem como lanterna, botões em placa de ferro, barras com rebites.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

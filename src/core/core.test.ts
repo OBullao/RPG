@@ -375,3 +375,36 @@ describe('cone de visão', () => {
     expect(m.scenes).toEqual({})
   })
 })
+
+import { visionRange } from './vision'
+describe('cone que dissolve a névoa', () => {
+  it('cone abre a névoa, área revelada também mostra; mapa escuro corta para 1/3', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    c = reduce(c, { type: 'fog/set', fog: { enabled: true, ops: [] } }) // tudo coberto
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 90, range: 15 } }
+    const ahead = newToken('Orc', 105 + 70 * 5, 105)
+    const behind = newToken('Lobo', 105 - 70 * 3, 105)
+    for (const t of [me, ahead, behind]) c = reduce(c, { type: 'token/upsert', token: t })
+    const sees = (id: string) => !!viewFor(c, 'p1').tokens[id]
+    expect(sees(ahead.id)).toBe(true) // coberto pela névoa, mas dentro do cone
+    expect(sees(behind.id)).toBe(false)
+    c = reduce(c, { type: 'fog/op', op: { mode: 'reveal', kind: 'rect', points: [-200, 0, 0, 200] } })
+    expect(sees(behind.id)).toBe(true) // revelado pelo Mestre, mesmo fora do cone
+    c = reduce(c, { type: 'scene/patch', patch: { dark: true } })
+    expect(visionRange(c, c.tokens[me.id])).toBe(5)
+    expect(sees(ahead.id)).toBe(false) // 5 quadrados = 7,5 m > 5 m
+    c = reduce(c, { type: 'token/patch', id: me.id, patch: { darkvision: true } })
+    expect(sees(ahead.id)).toBe(true)
+  })
+  it('token ligado a ficha usa o alcance e a visão no escuro da ficha', () => {
+    let c = newCampaign('x')
+    const ch = { ...newCharacter('Ayla', 'p1'), visionRange: 30, darkvision: false }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    c = reduce(c, { type: 'scene/patch', patch: { dark: true } })
+    const t = { ...newToken('Ayla', 0, 0), characterId: ch.id, vision: { angle: 90, range: 99 } }
+    expect(visionRange(c, t)).toBe(10) // 30 m vira 10 m
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { darkvision: true } })
+    expect(visionRange(c, t)).toBe(30)
+  })
+})

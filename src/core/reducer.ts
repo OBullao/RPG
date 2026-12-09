@@ -3,7 +3,7 @@
 import { fogged } from './fog'
 import { CONDITIONS, MARKERS, tokenBars } from './rules'
 import type { Action, Campaign, Character, Id, Marker, SceneAction, SceneData, Token } from './types'
-import { seenBy, tokenVision } from './vision'
+import { pointSeen, seenBy, tokenVision } from './vision'
 
 export const GM = 'gm'
 /** "Todos os jogadores": usado pelo Mestre para ver o que a mesa inteira enxerga. Nunca vem da rede. */
@@ -215,6 +215,9 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   const sight = c.scene.vision
     ? Object.values(c.tokens).filter((t) => t.layer !== 'gm' && canMove(c, pid, t)).map((t) => tokenVision(c, t))
     : undefined
+  // coberto = sob a névoa do Mestre; com cone ligado e névoa desligada, tudo é escuro fora dos cones.
+  // O cone dissolve a névoa: o que ele alcança aparece mesmo coberto.
+  const covered = (x: number, y: number) => (c.fog.enabled ? fogged(c.fog, x, y) : !!sight)
   const characters = Object.fromEntries(
     Object.entries(c.characters)
       .filter(([, ch]) => !ch.npc)
@@ -222,14 +225,18 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   )
   const tokens = Object.fromEntries(
     Object.entries(c.tokens)
-      .filter(([, t]) => t.layer !== 'gm' && (canMove(c, pid, t) || (!fogged(c.fog, t.x, t.y) && (!sight || seenBy(sight, t, c.scene.grid)))))
+      .filter(([, t]) => t.layer !== 'gm' && (canMove(c, pid, t) || !covered(t.x, t.y) || (!!sight && seenBy(sight, t, c.scene.grid))))
       .map(([id, t]) => {
         const seeBars = t.showBars || canMove(c, pid, t)
         return [id, { ...t, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
       }),
   )
   const markers = Object.fromEntries(
-    Object.entries(c.markers).filter(([, m]) => m.layer !== 'gm' && (m.owner === pid || !fogged(c.fog, ...(markerCenter(m) as [number, number])))),
+    Object.entries(c.markers).filter(([, m]) => {
+      if (m.layer === 'gm') return false
+      const [x, y] = markerCenter(m)
+      return m.owner === pid || !covered(x, y) || (!!sight && pointSeen(sight, x, y))
+    }),
   )
   const handouts = Object.fromEntries(Object.entries(c.handouts).filter(([, h]) => h.shown && (h.to.length === 0 || h.to.includes(pid))))
   // iniciativa: quem está na Camada do Mestre não aparece na lista dos jogadores (turno dele: ninguém aceso)

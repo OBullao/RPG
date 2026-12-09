@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { snapPoint } from '../core/grid'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
@@ -9,6 +8,7 @@ import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil } from './ui'
 import { useEditCampaign } from './useMap'
+import { DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 
 export default function Sheet() {
@@ -125,9 +125,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
     }
   }
   const placeToken = () => {
-    const g = ec.scene.grid
-    const p = viewCenter()
-    const [x, y] = g.snap ? snapPoint(g, p.x, p.y, 1) : [p.x, p.y]
+    const { x, y } = viewCenter()
     dispatch({ type: 'token/upsert', token: { ...newToken(ch.name, Math.round(x), Math.round(y), ch.portrait), characterId: ch.id, showBars: !ch.npc } })
   }
 
@@ -253,6 +251,48 @@ function Resource({ label, color, cur, max, temp, keys, can, patch }: TabProps &
   )
 }
 
+/** Visão do personagem: alcance e visão no escuro. É o que define o tamanho do cone do token ligado a esta ficha. */
+function VisionBlock({ ch, can, patch }: TabProps) {
+  const scene = useEditCampaign().scene
+  const range = ch.visionRange ?? DEFAULT_VISION.range
+  const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
+  return (
+    <div>
+      <span className="gotica text-lg">Visão</span>
+      <div className="grid grid-cols-2 gap-3 mt-1">
+        <label>
+          <span className="label">Alcance (m)</span>
+          <Field numeric value={range} onCommit={(v) => patch({ visionRange: Math.max(0, v) })} disabled={!can('visionRange')} className="paper-field num text-2xl font-bold" />
+        </label>
+        <fieldset>
+          <legend className="label">Visão no escuro</legend>
+          <div className="flex gap-1 mt-1" role="radiogroup">
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                role="radio"
+                aria-checked={!!ch.darkvision === v}
+                disabled={!can('darkvision')}
+                className={`btn min-h-8 flex-1 ${!!ch.darkvision === v ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
+                onClick={() => patch({ darkvision: v })}
+              >
+                {v ? 'Sim' : 'Não'}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+      <p className="text-xs text-tinta-clara mt-1">
+        {scene.dark
+          ? ch.darkvision
+            ? `Mapa escuro: com visão no escuro, enxerga os ${fmt(range)} inteiros.`
+            : `Mapa escuro: sem visão no escuro, enxerga só ${fmt(range / 3)} (1/3).`
+          : 'Em mapa escuro, sem visão no escuro, o alcance cai para 1/3.'}
+      </p>
+    </div>
+  )
+}
+
 function StatusTab(props: TabProps) {
   const { ch, can, patch, rollTest } = props
   return (
@@ -274,6 +314,8 @@ function StatusTab(props: TabProps) {
           <Field numeric value={ch.speed} onCommit={(v) => patch({ speed: v })} disabled={!can('speed')} className="paper-field num text-2xl font-bold" />
         </label>
       </div>
+
+      <VisionBlock {...props} />
 
       <div>
         <span className="gotica text-lg">Atributos</span>

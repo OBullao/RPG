@@ -52,6 +52,14 @@ input, select, textarea, button { font: inherit; color: inherit; }
 h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-spacing: 0.01em; margin: 0; }
 }
 
+/* barras de rolagem de ferro sobre trilho de carvão */
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: var(--color-abismo); box-shadow: inset 1px 0 0 var(--color-ferro); }
+::-webkit-scrollbar-thumb { background-color: #343b45; border: 3px solid var(--color-abismo); box-shadow: inset 0 1px 0 #4c5562; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--color-ocre); }
+::-webkit-scrollbar-corner { background: var(--color-abismo); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #343b45 var(--color-abismo); } }
+
 @layer components {
   /* Moldura de ferro: filete duplo e rebites nos cantos. Nada de cantos redondos. */
   .frame {
@@ -83,20 +91,41 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.4em;
     min-height: 34px; padding: 0 12px;
-    border: 1px solid var(--color-ferro); background: var(--color-pedra-claro);
-    cursor: pointer; white-space: nowrap; transition: border-color .15s, background-color .15s;
+    border: 1px solid var(--color-ferro); background-color: var(--color-pedra-claro);
+    /* placa de ferro: luz fina em cima, sombra embaixo */
+    box-shadow: inset 0 1px 0 #ffffff0f, inset 0 -2px 0 #00000059, 0 1px 0 #00000080;
+    cursor: pointer; white-space: nowrap; transition: border-color .15s, background-color .15s, box-shadow .15s;
   }
-  .btn:hover:not(:disabled) { border-color: var(--color-ferro-claro); background: #38362f; }
+  .btn:hover:not(:disabled) { border-color: var(--color-ferro-claro); background-color: #2c323a; box-shadow: inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000059, 0 0 12px -6px #e5a94c99; }
+  .btn:active:not(:disabled) { box-shadow: inset 0 2px 4px #00000099; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn[aria-pressed="true"] { border-color: var(--color-lamparina); color: var(--color-lamparina); background: #2f2a1f; }
+  .btn[aria-pressed="true"] { border-color: var(--color-ocre); color: var(--color-lamparina); background-color: #2a2418; box-shadow: inset 0 -2px 0 var(--color-ocre), 0 0 16px -6px #d9822baa; }
   .btn-lamp { border-color: var(--color-ocre); color: var(--color-abismo); background: var(--color-ocre); font-weight: 700; }
   .btn-lamp:hover:not(:disabled) { background: var(--color-lamparina); border-color: var(--color-lamparina); }
   .btn-danger:hover:not(:disabled) { border-color: var(--color-seiva-claro); color: var(--color-seiva-claro); }
   .field {
     width: 100%; min-height: 34px; padding: 4px 8px;
-    border: 1px solid var(--color-ferro); background: var(--color-abismo);
+    border: 1px solid var(--color-ferro); background-color: var(--color-abismo);
+    box-shadow: inset 0 1px 3px #000000a6; /* cavado na pedra */
   }
+  .field:focus { border-color: var(--color-ocre); outline: none; box-shadow: inset 0 1px 3px #000000a6, 0 0 0 1px #d9822b55; }
   .field:disabled { opacity: .6; }
+
+  /* barras estruturais (topo, abas, rodapé): viga de ferro com rebites e filete duplo */
+  .ironbar {
+    background-color: var(--color-pedra);
+    background-image:
+      radial-gradient(circle, #4c5562 0 1.5px, transparent 2px),
+      radial-gradient(circle, #4c5562 0 1.5px, transparent 2px),
+      linear-gradient(180deg, #232830, #1a1e23);
+    background-size: 8px 8px, 8px 8px, 100% 100%;
+    background-position: 3px 50%, calc(100% - 3px) 50%, 0 0;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 1px 0 #ffffff0a, 0 1px 0 #0e1012, 0 2px 0 #2e343d;
+  }
+  /* abas: placas gravadas; a aberta acende como lanterna */
+  [role="tab"] { font-family: var(--font-gotica); font-size: 1.02rem; letter-spacing: .02em; transition: color .15s, box-shadow .2s, background-color .2s; }
+  [role="tab"][aria-selected="true"] { color: var(--color-lamparina); background-image: linear-gradient(0deg, #d9822b2e, transparent 70%); box-shadow: inset 0 -2px 0 var(--color-lamparina), 0 8px 18px -12px #e5a94c; }
   .label { display: block; font-size: 13px; color: var(--color-cinza); margin-bottom: 2px; }
 
   /* Papel de caderno de campo, com a borda escurecida pela luz fraca */
@@ -135,6 +164,24 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 }
 @keyframes flicker { 0%,100% { opacity: .9 } 45% { opacity: 1 } 52% { opacity: .78 } 60% { opacity: .95 } }
 @keyframes ping-ring { from { transform: scale(.3); opacity: 1 } to { transform: scale(2.6); opacity: 0 } }
+
+/* 20 e 1 natural no centro da tela */
+.crit-burst { animation: crit-fade 3s ease-out both; }
+@keyframes crit-fade { 0% { opacity: 0 } 8% { opacity: 1 } 84% { opacity: 1 } 100% { opacity: 0 } }
+.crit-art { animation: crit-in 3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes crit-in { 0% { transform: scale(.55) } 16% { transform: scale(1.06) } 26% { transform: scale(1) } 100% { transform: scale(1.04) } }
+.crit-veil-win { background: radial-gradient(circle at 50% 45%, #f7d44a30, #0e1012cc 70%); }
+.crit-veil-fail { background: radial-gradient(circle at 50% 45%, #a62c2b40, #050607e0 70%); }
+.crit-rays { animation: rays-spin 10s linear infinite; }
+@keyframes rays-spin { to { transform: rotate(360deg) } }
+.crit-wings { animation: wings-open .75s cubic-bezier(.2,.9,.25,1.15) both; }
+@keyframes wings-open { from { transform: scale(.15, .6); opacity: .2 } to { transform: none; opacity: 1 } }
+.crit-bolts { animation: bolts .3s steps(2) 7; }
+@keyframes bolts { 50% { opacity: .15 } }
+.crit-skull { animation: skull-shake .45s ease-in-out .15s 2; }
+@keyframes skull-shake { 0%, 100% { transform: none } 20% { transform: translate(-6px, 2px) rotate(-2deg) } 40% { transform: translate(5px, -2px) rotate(2deg) } 60% { transform: translate(-3px, 1px) } 80% { transform: translate(2px, 0) } }
+.crit-eye { animation: eye-glow 1.1s ease-in-out infinite alternate; }
+@keyframes eye-glow { from { opacity: .35 } to { opacity: 1 } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }

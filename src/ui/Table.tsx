@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { snapPoint } from '../core/grid'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch } from '../core/net'
 import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
@@ -8,6 +7,7 @@ import { getSession, setSession, toast, useSession } from '../core/store'
 import { DEFAULT_FACING } from '../core/vision'
 import type { Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
+import CritBurst from './CritBurst'
 import GmSettings from './GmSettings'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
 import LeftPanel from './LeftPanel'
@@ -26,9 +26,7 @@ export async function createTokenFromFile(gmLayer = false) {
   if (!file) return
   try {
     const asset = addAsset(await compressImage(file, 256))
-    const c = editCampaign()
-    const p = viewCenter()
-    const [x, y] = c.scene.grid.snap ? snapPoint(c.scene.grid, p.x, p.y, 1) : [p.x, p.y]
+    const { x, y } = viewCenter() // movimento livre: nada de grudar na grade
     const t = { ...newToken(file.name.replace(/\.[^.]+$/, '').slice(0, 30) || 'Token', Math.round(x), Math.round(y), asset), layer: gmLayer ? ('gm' as const) : undefined }
     dispatch({ type: 'token/upsert', token: t })
     return t.id
@@ -186,7 +184,7 @@ export default function Table() {
         </div>
 
         <aside className={`${right ? 'flex' : 'hidden'} flex-col w-[370px] max-lg:w-full shrink-0 border-l border-ferro pillars max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl`}>
-          <div className="flex border-b border-ferro bg-pedra shrink-0" role="tablist" aria-label="Painel da direita">
+          <div className="flex ironbar shrink-0" role="tablist" aria-label="Painel da direita">
             {(
               [
                 ['ficha', 'Ficha'],
@@ -209,7 +207,7 @@ export default function Table() {
         </aside>
       </div>
 
-      <nav className="lg:hidden grid grid-cols-4 border-t border-ferro bg-pedra" aria-label="Painéis">
+      <nav className="lg:hidden grid grid-cols-4 border-t border-ferro ironbar" aria-label="Painéis">
         <button className="btn border-0 min-h-11" aria-pressed={left} onClick={() => openSide('left')}>Dados</button>
         <button className="btn border-0 min-h-11" aria-pressed={!left && !right} onClick={() => (setLeft(false), setRight(false))}>Mapa</button>
         <button className="btn border-0 min-h-11" aria-pressed={right && rightTab === 'ficha'} onClick={() => (right && rightTab === 'ficha' ? setRight(false) : openRight('ficha'))}>Ficha</button>
@@ -220,6 +218,7 @@ export default function Table() {
 
       {settings && isGm && <GmSettings onClose={() => setSettings(false)} />}
       <AudioEngine />
+      <CritBurst />
       {!isGm && <HandoutPopup />}
     </div>
   )
@@ -290,6 +289,9 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
     <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm max-w-full">
       <label className="flex items-center gap-1.5 px-2">
         <input type="checkbox" checked={!!c.scene.vision} onChange={(e) => dispatch({ type: 'scene/patch', patch: { vision: e.target.checked } })} /> Cone de visão neste mapa
+      </label>
+      <label className="flex items-center gap-1.5 px-2" title="Quem não tem visão no escuro enxerga só 1/3 do alcance">
+        <input type="checkbox" checked={!!c.scene.dark} onChange={(e) => dispatch({ type: 'scene/patch', patch: { dark: e.target.checked } })} /> Mapa escuro
       </label>
       <span className="w-px self-stretch bg-ferro mx-1" />
       <button className="btn" aria-pressed={wall.mode === 'draw'} onClick={() => setWall({ mode: 'draw' })}>Desenhar paredes</button>
@@ -384,7 +386,7 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
     )
   }
   return (
-    <header className="flex items-center gap-2 sm:gap-3 px-3 h-12 border-b border-ferro bg-pedra shrink-0">
+    <header className="flex items-center gap-2 sm:gap-3 px-3 h-12 ironbar shrink-0 relative z-20">
       <h1 className="text-xl truncate min-w-0">{c.name}</h1>
       <span className="text-cinza text-sm max-sm:hidden">Sala <span className="num tracking-widest text-osso">{c.code}</span></span>
       {isGm && (

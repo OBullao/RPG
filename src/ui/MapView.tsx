@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
-import { hexCenter, markerText, metersText, pathCells, snapMarker, snapPoint } from '../core/grid'
+import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../core/grid'
 import { dispatch, sendEvent } from '../core/net'
 import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
@@ -144,12 +144,11 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
     setWallDraft(null)
   }, [tool])
 
-  // ponta de parede: gruda numa ponta existente ou no canto da grade
+  // parede livre em qualquer ponto e ângulo; só gruda na ponta de outra parede, para fechar contornos
   const snapWall = (x: number, y: number): [number, number] => {
-    const near = 12 / view.scale
+    const near = 10 / view.scale
     for (const w of c.walls)
       for (const [ex, ey] of [[w[0], w[1]], [w[2], w[3]]]) if (Math.hypot(ex - x, ey - y) < near) return [ex, ey]
-    if (g.snap && g.type === 'square') return [Math.round((x - g.offsetX) / g.size) * g.size + g.offsetX, Math.round((y - g.offsetY) / g.size) * g.size + g.offsetY]
     return [Math.round(x), Math.round(y)]
   }
   const wallNear = (x: number, y: number) => {
@@ -394,9 +393,11 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
 
           {vision && (
             <Layer listening={false}>
-              {!isGm && c.sight?.map((p, i) => <Line key={i} points={p} closed fill={LAMP} opacity={0.07} />)}
-              {gmCones.map(({ id, poly }) => (
-                <Line key={id} points={poly} closed fill={GM_LAYER} opacity={0.12} stroke={GM_LAYER} strokeWidth={1.5} dash={[6, 4]} strokeScaleEnabled={false} />
+              {/* luz de lanterna bem fraca dentro do cone do jogador */}
+              {!isGm && c.sight?.map((p, i) => <Line key={i} points={p} closed fill={LAMP} opacity={0.05} />)}
+              {/* Mestre: só o contorno do cone do token selecionado, para mirar ao girar */}
+              {gmCones.filter((k) => k.id === selected).map(({ id, poly }) => (
+                <Line key={id} points={poly} closed stroke={LAMP} strokeWidth={1.5} dash={[6, 4]} strokeScaleEnabled={false} />
               ))}
             </Layer>
           )}
@@ -421,12 +422,6 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
               />
             ))}
             {markDraft && <MarkerNode m={{ ...markDraft, points: snapMarker(g, markDraft.shape, markDraft.points) }} g={g} scale={view.scale} selected={false} draggable={false} listening={false} />}
-          </Layer>
-
-          {/* fora do cone: o jogador vê o mapa já descoberto, escurecido e sem tokens; fica abaixo dos tokens para não apagar o próprio */}
-          <Layer listening={false} visible={vision && !isGm}>
-            <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0e1012" opacity={0.72} />
-            {c.sight?.map((p, i) => <Line key={i} points={p} closed fill="#000" globalCompositeOperation="destination-out" />)}
           </Layer>
 
           <Layer>
@@ -460,7 +455,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                     }
                   }}
                   onDragEnd={(x0, y0) => {
-                    const [x, y] = (g.snap ? snapPoint(g, x0, y0, t.size) : [x0, y0]).map(Math.round)
+                    const [x, y] = [Math.round(x0), Math.round(y0)] // movimento livre
                     setDrag({ id: t.id, x, y, done: true })
                     dispatch({ type: 'token/patch', id: t.id, patch: { x, y } })
                   }}
@@ -469,12 +464,22 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
             })}
           </Layer>
 
-          <Layer listening={false} visible={c.fog.enabled} opacity={isGm ? 0.55 : 1}>
+          {/* névoa: com cone ligado e névoa desligada, tudo é escuro fora dos cones. O cone dissolve a névoa. */}
+          <Layer listening={false} visible={c.fog.enabled || vision} opacity={isGm ? 0.55 : 1}>
             <Rect x={-50000} y={-50000} width={100000} height={100000} fill={fogFill} />
-            {c.fog.ops.map((op, i) => (
-              <FogShape key={i} op={op} fill={fogFill} />
-            ))}
+            {c.fog.enabled && c.fog.ops.map((op, i) => <FogShape key={i} op={op} fill={fogFill} />)}
             {draft && <FogShape op={draft} fill={fogFill} />}
+            {(isGm ? gmCones.map((k) => k.poly) : c.sight ?? []).map((p, i) => (
+              <Line key={`v${i}`} points={p} closed fill="#000" globalCompositeOperation="destination-out" />
+            ))}
+            {/* o próprio token sempre aparece para quem o controla */}
+            {!isGm &&
+              tokens
+                .filter((t) => canMove(c, who, t))
+                .map((t) => {
+                  const pos = drag?.id === t.id ? drag : t
+                  return <Circle key={t.id} x={pos.x} y={pos.y} radius={(t.size * g.size) / 2 + 4} fill="#000" globalCompositeOperation="destination-out" />
+                })}
           </Layer>
 
           {(handle || (isGm && tool === 'wall')) && (
@@ -610,7 +615,7 @@ function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMov
     strokeScaleEnabled: false,
     dash: m.layer === 'gm' || m.kind === 'armadilha' ? [8, 5] : undefined,
   }
-  const fillOpacity = dark ? 0.82 : m.kind === 'armadilha' ? 0.22 : 0.32
+  const fillOpacity = dark ? 0.82 : m.kind === 'nevoa' ? 0.55 : m.kind === 'armadilha' ? 0.22 : 0.32
   let shape
   let labelAt = [x1, y1]
   if (m.shape === 'circle') {

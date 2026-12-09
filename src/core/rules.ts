@@ -65,7 +65,7 @@ export function newCharacter(name: string, owner?: Id, npc = false): Character {
     attrs: { for: 0, des: 0, con: 0, int: 0, sab: 0, car: 0 },
     pv: 10, pvMax: 10, pvTemp: 0, pm: 4, pmMax: 4, pmTemp: 0,
     defenseBonus: 0, speed: 9, skills: {},
-    attacks: [], powers: [], spells: [], items: [], money: 0, notes: '',
+    attacks: [], powers: [], spells: [], items: [], money: 0, notes: '', visionRange: 18, darkvision: false,
   }
 }
 
@@ -157,6 +157,7 @@ export const MARKERS: Record<MarkerKind, { name: string; color: string }> = {
   acido: { name: 'Ácido', color: '#8fbf3a' },
   fogo: { name: 'Fogo', color: '#e0652c' },
   gelo: { name: 'Gelo', color: '#8ec8e8' },
+  nevoa: { name: 'Névoa', color: '#b8c0c8' },
   armadilha: { name: 'Armadilha', color: '#d0453c' },
   magia: { name: 'Área de magia', color: '#a07ad8' },
   escuridao: { name: 'Escuridão', color: '#101010' },

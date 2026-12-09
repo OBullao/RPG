@@ -4,10 +4,12 @@ import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canRotate } from '../core/reducer'
 import { CONDITIONS, sign, skillBonus } from '../core/rules'
 import { toast, useSession } from '../core/store'
-import { DEFAULT_FACING, DEFAULT_VISION } from '../core/vision'
+import { DEFAULT_FACING, DEFAULT_VISION, visionRange } from '../core/vision'
 import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
+
+const fmtM = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
 
 /** Painel do token selecionado. O Mestre vê tudo; o jogador, só as condições do próprio token. */
 export default function TokenInspector({ id, onClose }: { id: Id; onClose: () => void }) {
@@ -108,14 +110,29 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
             <span className="label">Abertura (°)</span>
             <Field numeric value={vis.angle} onCommit={(n) => patch({ vision: { ...vis, angle: Math.max(10, Math.min(360, Math.round(n))) } })} className="field num" />
           </label>
-          <label>
-            <span className="label">Alcance (m)</span>
-            <Field numeric value={vis.range} onCommit={(n) => patch({ vision: { ...vis, range: Math.max(0, n) } })} className="field num" />
-          </label>
+          {ch ? (
+            <div>
+              <span className="label">Alcance (m)</span>
+              <p className="num min-h-[34px] flex items-center" title="Vem da ficha ligada (aba Status)">{fmtM(visionRange(c, t))}</p>
+            </div>
+          ) : (
+            <label>
+              <span className="label">Alcance (m)</span>
+              <Field numeric value={vis.range} onCommit={(n) => patch({ vision: { ...vis, range: Math.max(0, n) } })} className="field num" />
+            </label>
+          )}
           <label>
             <span className="label">Direção (°)</span>
             <Field numeric value={Math.round(facing)} onCommit={(n) => patch({ facing: n })} className="field num" />
           </label>
+          {ch ? (
+            <p className="col-span-3 text-xs text-cinza">Alcance e visão no escuro vêm da ficha de {ch.name}.{c.scene.dark && !ch.darkvision ? ' Mapa escuro: 1/3 do alcance.' : ''}</p>
+          ) : (
+            <label className="col-span-3 flex items-center gap-2">
+              <input type="checkbox" checked={!!t.darkvision} onChange={(e) => patch({ darkvision: e.target.checked || undefined })} />
+              Visão no escuro{c.scene.dark && !t.darkvision ? ' (sem ela, mapa escuro corta para 1/3)' : ''}
+            </label>
+          )}
           <label className="col-span-3 flex items-center gap-2">
             <input type="checkbox" checked={!t.lockFacing} onChange={(e) => patch({ lockFacing: e.target.checked ? undefined : true })} />
             Quem move o token também gira a visão
