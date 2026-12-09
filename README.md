@@ -62,8 +62,8 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Paredes de visão** (ferramenta **Visão**): o Mestre desenha paredes clicando ponto a ponto, e elas grudam nos cantos da grade e nas pontas de outras paredes. Só aparecem para o Mestre, e só com a ferramenta aberta.
 - **Cone de visão por token:** ligado por mapa. Cada token tem abertura (°), alcance (m) e direção. O cone para nas paredes. Quem move o token também gira o cone, a menos que o Mestre trave.
 - **Ocultação de verdade:** com o cone ligado, o jogador só recebe os tokens que os tokens dele enxergam agora (e que não estão sob a névoa). A área já descoberta, mas fora do cone, aparece escurecida e sem tokens. As paredes nunca saem do computador do Mestre.
-- **Visão do jogador para o Mestre:** clique numa das vagas da barra de cima para ver o mapa exatamente como aquele jogador vê, ou em **Todos** para ver o que a mesa inteira enxerga.
-- **10 vagas** na barra de cima, com quem está conectado. O 11º jogador recebe o aviso de mesa cheia.
+- **Visão do jogador para o Mestre:** escolha o jogador na lista do alto da tela para ver o mapa exatamente como ele vê, ou **Todos os jogadores juntos** para ver o que a mesa inteira enxerga.
+- **10 vagas** na lista do alto da tela, com quem está conectado. O 11º jogador recebe o aviso de mesa cheia.
 - **Nova paleta:** grafite e ardósia, âmbar de lanterna, verde-pântano para o arcano e para o que só o Mestre vê, carmesim para dano e dourado-pálido para o crítico. Números, fórmulas e iniciativa em letra monoespaçada.
 - A imagem do token é só dele: trocar o retrato na ficha não muda o token, e vice-versa.
 
@@ -102,6 +102,10 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 ### Etapa 10: zoom e barra de inimigos
 - **Aumentar e diminuir o mapa:** botões no canto inferior direito (+, −, tamanho real e enquadrar) e as teclas `+`, `−` e `0`.
 - **Barra de inimigos (Mestre):** embaixo do mapa, lista todo token que nenhum jogador controla. Dá para procurar pelo nome, ordenar por mais feridos, clicar para selecionar e centralizar o mapa nele, tirar e dar PV (ou digitar), ver as condições, abrir o painel completo, ocultar ou mostrar (um ou todos) e remover. Pode ser recolhida.
+
+### Etapa 11: seletor de visão
+- No alto da tela, o Mestre escolhe numa lista **Mestre (Arquiteto)** ou um jogador, que aparece com o nome do personagem e a classe, por exemplo "Kaelen (Arcanista)". A bolinha cheia ● quer dizer conectado, e a vazia ○ quer dizer fora da mesa. Ao escolher um jogador, o mapa passa a mostrar só o que ele vê. Para voltar, escolha "Mestre (Arquiteto)".
+- Quem não tem ficha aparece com o nome do token. Os slots vazios aparecem como "Slot N (Livre)".
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.

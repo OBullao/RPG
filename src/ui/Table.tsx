@@ -5,7 +5,7 @@ import { ALL, GM, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { MARKERS, newToken } from '../core/rules'
 import { getSession, setSession, toast, useSession } from '../core/store'
 import { DEFAULT_FACING } from '../core/vision'
-import type { Id, MarkerKind, MarkerShape } from '../core/types'
+import type { Campaign, Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
 import EnemyBar from './EnemyBar'
@@ -267,7 +267,7 @@ function MapBanner() {
   const viewAs = useSession((s) => s.viewAs)
   const editing = edit && edit !== c.sceneId ? c.scenes[edit] : undefined
   if (!editing && !viewAs) return null
-  const who = viewAs === ALL ? 'toda a mesa' : c.players[viewAs ?? '']?.name ?? 'jogador'
+  const who = viewAs === ALL ? 'todos os jogadores juntos' : playerLabel(c, viewAs ?? '')
   return (
     <div className="absolute bottom-14 lg:bottom-3 left-1/2 -translate-x-1/2 z-10 flex flex-col gap-2 items-center w-[min(560px,calc(100%-24px))] pointer-events-none">
       {viewAs && (
@@ -392,7 +392,6 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
   const isGm = useSession((s) => s.me === GM)
   const status = useSession((s) => s.status)
   const statusText = useSession((s) => s.statusText)
-  const online = useSession((s) => s.online)
   const invite = () => {
     const url = `${location.origin}${location.pathname}?sala=${c.code}`
     navigator.clipboard.writeText(url).then(
@@ -411,8 +410,7 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
         </button>
       )}
       <span className="flex-1" />
-      <PlayerSlots />
-      <span className="text-sm text-cinza md:hidden num">{online.length}/10</span>
+      <ViewSelect />
       <span className="flex-1" />
       {status !== 'online' && (
         <span className={`text-sm truncate ${status === 'offline' ? 'text-seiva-claro' : 'text-lamparina'}`} role="status">
@@ -435,42 +433,60 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
   )
 }
 
-/** Dez vagas da mesa. O Mestre clica numa vaga para ver o mapa como aquele jogador. */
-function PlayerSlots() {
-  const players = useSession((s) => s.campaign!.players)
+/** Nome que aparece para cada jogador: o personagem dele e a classe ("Kaelen (Arcanista)"); sem ficha, o token dele; sem token, o nome do jogador. */
+function playerLabel(c: Campaign, pid: string) {
+  const ch = Object.values(c.characters).find((x) => x.owner === pid && !x.npc)
+  if (ch) return ch.className ? `${ch.name} (${ch.className})` : ch.name
+  return Object.values(c.tokens).find((t) => t.controlledBy.includes(pid))?.name ?? c.players[pid]?.name ?? 'jogador'
+}
+
+/** Seletor de visão: o Mestre escolhe um jogador e passa a ver o mapa exatamente como ele vê. */
+function ViewSelect() {
+  const c = useSession((s) => s.campaign!)
   const online = useSession((s) => s.online)
   const isGm = useSession((s) => s.me === GM)
   const viewAs = useSession((s) => s.viewAs)
-  const list = Object.values(players)
+  const list = Object.values(c.players)
   const ordered = [...list.filter((p) => online.includes(p.id)), ...list.filter((p) => !online.includes(p.id))].slice(0, 10)
-  const toggle = (id: string) => setSession({ viewAs: viewAs === id ? undefined : id })
+  const icon = (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 text-cinza shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2" />
+    </svg>
+  )
+  if (!isGm)
+    return (
+      <span className="flex items-center gap-1.5 text-sm text-cinza" title="Jogadores conectados">
+        {icon}
+        <span className="num">{online.length}/10</span>
+      </span>
+    )
   return (
-    <div className="flex items-center gap-1 max-md:hidden" role="group" aria-label={isGm ? 'Vagas da mesa. Clique para ver como o jogador' : 'Vagas da mesa'}>
-      {Array.from({ length: 10 }, (_, i) => {
-        const p = ordered[i]
-        if (!p) return <span key={i} className="w-7 h-7 border border-dashed border-ferro" title="Vaga livre" aria-hidden="true" />
-        const on = online.includes(p.id)
-        const label = `${p.name}, ${on ? 'conectado' : 'fora da mesa'}${isGm ? '. Ver como este jogador' : ''}`
-        return (
-          <button
-            key={p.id}
-            className={`relative w-7 h-7 border text-xs num flex items-center justify-center ${viewAs === p.id ? 'lit text-lamparina' : on ? 'border-ferro-claro text-osso' : 'border-ferro text-cinza opacity-60'} disabled:cursor-default`}
-            title={label}
-            aria-label={label}
-            aria-pressed={isGm ? viewAs === p.id : undefined}
-            disabled={!isGm}
-            onClick={() => toggle(p.id)}
-          >
-            {p.name.slice(0, 2)}
-            {on && <span className="absolute -bottom-px -right-px w-1.5 h-1.5 bg-lamparina" aria-hidden="true" />}
-          </button>
-        )
-      })}
-      {isGm && (
-        <button className="btn min-h-7 px-2 text-xs ml-1" aria-pressed={viewAs === ALL} onClick={() => toggle(ALL)} title="Ver o que a mesa inteira enxerga">
-          Todos
-        </button>
-      )}
-    </div>
+    <label className="flex items-center gap-1.5" title="Ver o mapa como um jogador vê">
+      {icon}
+      <select
+        className={`field min-h-8 py-0 w-auto max-w-52 text-sm ${viewAs ? 'lit text-lamparina' : ''}`}
+        value={viewAs ?? GM}
+        onChange={(e) => setSession({ viewAs: e.target.value === GM ? undefined : e.target.value })}
+        aria-label="Ver o mapa como"
+      >
+        <option value={GM}>Mestre (Arquiteto)</option>
+        {Array.from({ length: 10 }, (_, i) => {
+          const p = ordered[i]
+          if (!p)
+            return (
+              <option key={i} disabled>
+                Slot {i + 1} (Livre) ○
+              </option>
+            )
+          return (
+            <option key={p.id} value={p.id}>
+              {playerLabel(c, p.id)} {online.includes(p.id) ? '●' : '○'}
+            </option>
+          )
+        })}
+        {list.length > 1 && <option value={ALL}>Todos os jogadores juntos</option>}
+      </select>
+    </label>
   )
 }
