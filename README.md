@@ -93,6 +93,11 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Área explorada:** com o cone ligado, cada jogador guarda o que já viu naquele mapa. Ali o mapa continua aparecendo, escurecido, mas tokens só aparecem dentro da visão atual. A área revelada pelo Mestre funciona igual: mostra o cenário e os marcadores de chão, não os tokens. O Mestre pode **Esquecer explorado** na ferramenta Visão.
 - **Percepção em volta do token:** além do cone, cada token percebe 0,5 quadrado ao redor de si, em todas as direções (também cortado por paredes). Quem chega colado pelas costas aparece.
 
+### Etapa 9: raças e perícias de classe
+- **Raça numa lista** (Tabela 1-2), com os modificadores ao lado. Escolher soma os modificadores nos atributos; trocar de raça desfaz a anterior. PV/PM se recalculam com a nova Constituição.
+- **Raças de escolha** (Humano, Lefou, Osteon, Sereia/Tritão): um recado no canto inferior esquerdo pergunta se você já colocou os +1. Dá para escolher os atributos ali e somar, ou dizer que já colocou à mão. Suraggel aparece como aggelus ou sulfure.
+- **Classe marca as perícias fixas** (Tabela 1-3) e um recado lembra o que falta: a escolha entre duas (ex.: Luta ou Pontaria) e quantas perícias a mais, contando a Inteligência. PV e PM das classes conferidos com a tabela.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

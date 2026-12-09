@@ -486,3 +486,33 @@ describe('ficha automática: XP, classe e subida de nível', () => {
     expect(classMax({ ...a, className: 'Outra' })).toBeNull()
   })
 })
+
+import { RACES } from './rules'
+describe('raças e perícias de classe', () => {
+  it('raça soma os atributos e, ao trocar, desfaz a anterior', () => {
+    let c = newCampaign('x')
+    const ch = newCharacter('A', 'p1')
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { race: 'Anão' } })
+    expect(c.characters[ch.id].attrs).toMatchObject({ con: 2, sab: 1, des: -1 })
+    expect(c.characters[ch.id].raceChoice).toBeUndefined()
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { race: 'Lefou' } })
+    const a = c.characters[ch.id]
+    expect(a.attrs).toEqual({ for: 0, des: 0, con: 0, int: 0, sab: 0, car: -1 }) // Anão desfeito, Lefou Car −1
+    expect(a.raceChoice).toBe(true) // falta escolher os +1
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { race: 'Outra' } })
+    expect(c.characters[ch.id].attrs.car).toBe(0)
+    expect(RACES.find((r) => r.name === 'Osteon')?.choose?.except).toBe('con')
+  })
+  it('classe marca as perícias fixas e não desmarca as outras', () => {
+    let c = newCampaign('x')
+    const ch = { ...newCharacter('A', 'p1'), skills: { Furtividade: { trained: true, other: 1 } } }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { className: 'Guerreiro' } })
+    const a = c.characters[ch.id]
+    expect(a.skills.Fortitude.trained).toBe(true)
+    expect(a.skills.Luta).toBeUndefined() // Luta ou Pontaria: escolha do jogador
+    expect(a.skills.Furtividade).toEqual({ trained: true, other: 1 })
+    expect(a.classChoice).toBe(true)
+  })
+})

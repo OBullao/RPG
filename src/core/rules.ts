@@ -53,25 +53,58 @@ export const spellDC = (c: Character) => 10 + halfLevel(c) + c.attrs[c.spellAttr
 export const SIZES = ['Minúsculo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Colossal']
 
 /**
- * Classes do livro básico: PV no 1º nível (+Con), PV por nível seguinte (+Con) e PM por nível.
- * attr: atributo-chave de magias sugerido. Valores a conferir no livro.
+ * Classes (Tabela 1-3 do livro básico): PV no 1º nível (+Con), PM por nível, perícias treinadas.
+ * pv: PV por nível seguinte (+Con), a conferir no livro. attr: atributo de magia sugerido.
+ * skills: perícias fixas da classe; choice: a escolher entre duas; more: quantas mais o jogador escolhe (+Int, se positiva).
  */
-export const CLASSES: Record<string, { pv1: number; pv: number; pm: number; attr?: Attr }> = {
-  Arcanista: { pv1: 8, pv: 2, pm: 6, attr: 'int' },
-  Bárbaro: { pv1: 24, pv: 6, pm: 3 },
-  Bardo: { pv1: 12, pv: 3, pm: 4, attr: 'car' },
-  Bucaneiro: { pv1: 16, pv: 4, pm: 3 },
-  Caçador: { pv1: 16, pv: 4, pm: 4 },
-  Cavaleiro: { pv1: 20, pv: 5, pm: 3 },
-  Clérigo: { pv1: 16, pv: 4, pm: 5, attr: 'sab' },
-  Druida: { pv1: 16, pv: 4, pm: 4, attr: 'sab' },
-  Guerreiro: { pv1: 20, pv: 5, pm: 3 },
-  Inventor: { pv1: 12, pv: 3, pm: 4, attr: 'int' },
-  Ladino: { pv1: 12, pv: 3, pm: 4 },
-  Lutador: { pv1: 20, pv: 5, pm: 3 },
-  Nobre: { pv1: 16, pv: 4, pm: 4 },
-  Paladino: { pv1: 20, pv: 5, pm: 3 },
+export const CLASSES: Record<string, { pv1: number; pv: number; pm: number; attr?: Attr; skills: string[]; choice?: string[]; more: number }> = {
+  Arcanista: { pv1: 8, pv: 2, pm: 6, attr: 'int', skills: ['Misticismo', 'Vontade'], more: 2 },
+  Bárbaro: { pv1: 24, pv: 6, pm: 3, skills: ['Fortitude', 'Luta'], more: 4 },
+  Bardo: { pv1: 12, pv: 3, pm: 4, attr: 'car', skills: ['Atuação', 'Reflexos'], more: 6 },
+  Bucaneiro: { pv1: 16, pv: 4, pm: 3, skills: ['Reflexos'], choice: ['Luta', 'Pontaria'], more: 4 },
+  Caçador: { pv1: 16, pv: 4, pm: 4, skills: ['Sobrevivência'], choice: ['Luta', 'Pontaria'], more: 4 },
+  Cavaleiro: { pv1: 20, pv: 5, pm: 3, skills: ['Fortitude', 'Luta'], more: 2 },
+  Clérigo: { pv1: 16, pv: 4, pm: 5, attr: 'sab', skills: ['Religião', 'Vontade'], more: 2 },
+  Druida: { pv1: 16, pv: 4, pm: 4, attr: 'sab', skills: ['Sobrevivência', 'Vontade'], more: 4 },
+  Guerreiro: { pv1: 20, pv: 5, pm: 3, skills: ['Fortitude'], choice: ['Luta', 'Pontaria'], more: 2 },
+  Inventor: { pv1: 12, pv: 3, pm: 4, attr: 'int', skills: ['Ofício', 'Vontade'], more: 4 },
+  Ladino: { pv1: 12, pv: 3, pm: 4, skills: ['Ladinagem', 'Reflexos'], more: 8 },
+  Lutador: { pv1: 20, pv: 5, pm: 3, skills: ['Fortitude', 'Luta'], more: 4 },
+  Nobre: { pv1: 16, pv: 4, pm: 4, skills: ['Vontade'], choice: ['Diplomacia', 'Intimidação'], more: 4 },
+  Paladino: { pv1: 20, pv: 5, pm: 3, skills: ['Luta', 'Vontade'], more: 2 },
 }
+
+/**
+ * Raças (Tabela 1-2 do livro básico). mods: o que a raça soma sempre.
+ * choose: raças em que o jogador escolhe atributos diferentes para +1 (except: o que não pode).
+ */
+export const RACES: { name: string; mods: Partial<Record<Attr, number>>; choose?: { count: number; except?: Attr } }[] = [
+  { name: 'Humano', mods: {}, choose: { count: 3 } },
+  { name: 'Anão', mods: { con: 2, sab: 1, des: -1 } },
+  { name: 'Dahllan', mods: { sab: 2, des: 1, int: -1 } },
+  { name: 'Elfo', mods: { int: 2, des: 1, con: -1 } },
+  { name: 'Goblin', mods: { des: 2, int: 1, car: -1 } },
+  { name: 'Lefou', mods: { car: -1 }, choose: { count: 3, except: 'car' } },
+  { name: 'Minotauro', mods: { for: 2, con: 1, sab: -1 } },
+  { name: 'Qareen', mods: { car: 2, int: 1, sab: -1 } },
+  { name: 'Golem', mods: { for: 2, con: 1, car: -1 } },
+  { name: 'Hynne', mods: { des: 2, car: 1, for: -1 } },
+  { name: 'Kliren', mods: { int: 2, car: 1, for: -1 } },
+  { name: 'Medusa', mods: { des: 2, car: 1 } },
+  { name: 'Osteon', mods: { con: -1 }, choose: { count: 3, except: 'con' } },
+  { name: 'Sereia/Tritão', mods: {}, choose: { count: 3 } },
+  { name: 'Sílfide', mods: { car: 2, des: 1, for: -2 } },
+  { name: 'Suraggel (aggelus)', mods: { sab: 2, car: 1 } },
+  { name: 'Suraggel (sulfure)', mods: { des: 2, int: 1 } },
+  { name: 'Trog', mods: { con: 2, for: 1, int: -1 } },
+]
+
+/** Texto curto dos modificadores: "Con +2, Sab +1, Des −1". */
+export const modsText = (m: Partial<Record<Attr, number>>) =>
+  ATTRS.filter((a) => m[a.key])
+    .sort((a, b) => m[b.key]! - m[a.key]!) // como no livro: bônus maiores primeiro
+    .map((a) => `${a.short} ${m[a.key]! > 0 ? '+' : '−'}${Math.abs(m[a.key]!)}`)
+    .join(', ')
 
 /** XP para chegar ao nível n: 0, 1.000, 3.000, 6.000, 10.000... (1.000 × n(n−1)/2), até o 20º. */
 export const xpForLevel = (n: number) => (1000 * n * (n - 1)) / 2
@@ -99,10 +132,27 @@ export function withAuto(c: Character, p: Partial<Character>): Partial<Character
       out.pendingLevelUp = level > c.level ? { from: c.pendingLevelUp?.from ?? c.level, to: level } : undefined
     }
   }
-  const k = typeof p.className === 'string' ? CLASSES[p.className] : undefined
+  const k = typeof p.className === 'string' && p.className !== c.className ? CLASSES[p.className] : undefined
   if (k?.attr && !c.spellAttr && !p.spellAttr) out.spellAttr = k.attr
+  if (k) {
+    // classe nova: marca as perícias fixas dela (nunca desmarca nada) e lembra o que falta escolher
+    const skills = { ...c.skills, ...p.skills }
+    for (const s of k.skills) skills[s] = { other: skills[s]?.other ?? 0, trained: true }
+    out.skills = skills
+    out.classChoice = true
+  }
+  if (typeof p.race === 'string' && p.race !== c.race) {
+    // troca de raça: desfaz o que a anterior somou e aplica a nova
+    const def = RACES.find((r) => r.name === p.race)
+    const old = c.raceApplied ?? {}
+    const attrs = { ...c.attrs, ...p.attrs }
+    for (const a of ATTRS) attrs[a.key] = attrs[a.key] - (old[a.key] ?? 0) + (def?.mods[a.key] ?? 0)
+    out.attrs = attrs
+    out.raceApplied = { ...def?.mods }
+    out.raceChoice = def?.choose ? true : undefined
+  }
   const m = classMax({ ...c, ...out })
-  if (m && ['xp', 'level', 'attrs', 'className', 'pvBonus', 'pmBonus'].some((key) => key in p)) {
+  if (m && ['xp', 'level', 'attrs', 'className', 'pvBonus', 'pmBonus', 'race'].some((key) => key in p)) {
     Object.assign(out, m)
     // mudou classe, atributo ou bônus (não o nível): quem estava cheio continua cheio
     if (!('xp' in p) && !('level' in p)) {

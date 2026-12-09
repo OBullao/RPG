@@ -108,6 +108,9 @@ export type Character = {
   pvBonus?: number // PV extras além da classe (raça, poderes)
   pmBonus?: number
   pendingLevelUp?: { from: number; to: number } // subiu de nível e ainda não aplicou os ganhos
+  raceApplied?: Partial<Record<Attr, number>> // o que a raça já somou nos atributos (para desfazer ao trocar)
+  raceChoice?: boolean // raça de escolha: falta pôr os +1
+  classChoice?: boolean // classe nova: falta escolher perícias
 }
 
 export type Roll = {

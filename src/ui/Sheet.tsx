@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, CLASSES, SIZES, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus, xpForLevel } from '../core/rules'
+import { ATTRS, CLASSES, RACES, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus, xpForLevel } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
-import type { Character } from '../core/types'
+import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil, TextArea } from './ui'
 import { useEditCampaign } from './useMap'
@@ -155,6 +155,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         </div>
         <Identity ch={ch} can={can} patch={patch} />
+        <Reminders ch={ch} can={can} patch={patch} />
         {ch.pendingLevelUp && (isGm || ch.owner === me) && (
           <div className="mx-4 mb-3 lit border px-3 py-2 flex items-center gap-2 text-sm">
             <span className="flex-1">Subiu para o {ch.pendingLevelUp.to}º nível! Os ganhos ainda não foram aplicados.</span>
@@ -276,7 +277,7 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
   )
   return (
     <div className="px-4 pb-3 grid grid-cols-3 gap-x-3 gap-y-1 text-sm">
-      {text('race', 'Raça', 'humano')}
+      <RaceField ch={ch} can={can} patch={patch} />
       {text('origin', 'Origem', 'acólito')}
       <ClassField ch={ch} can={can} patch={patch} />
       {text('deity', 'Divindade', 'Khalmyr')}
@@ -289,6 +290,120 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
         </select>
       </label>
       <XpField ch={ch} can={can} patch={patch} />
+    </div>
+  )
+}
+
+/** Raça da Tabela 1-2: escolher muda os atributos (e desfaz a raça anterior). "Outra" deixa digitar. */
+function RaceField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+  const def = RACES.find((r) => r.name === ch.race)
+  const known = !!def
+  const [custom, setCustom] = useState(!known && !!ch.race)
+  return (
+    <label>
+      <span className="label">Raça</span>
+      {custom ? (
+        <Field value={ch.race ?? ''} onCommit={(v) => patch({ race: v.trim() })} disabled={!can('race')} className="paper-field" placeholder="outra raça" onBlur={(e) => !e.target.value && setCustom(false)} />
+      ) : (
+        <select
+          className="paper-field"
+          value={known ? ch.race : ''}
+          disabled={!can('race')}
+          onChange={(e) => (e.target.value === '*' ? setCustom(true) : patch({ race: e.target.value }))}
+>
+          <option value="">Escolha…</option>
+          {RACES.map((r) => (
+            <option key={r.name} value={r.name}>
+              {r.name} ({r.choose ? `+1 em ${r.choose.count} à escolha${Object.keys(r.mods).length ? `, ${modsText(r.mods)}` : ''}` : modsText(r.mods)})
+            </option>
+          ))}
+          <option value="*">Outra (digitar)</option>
+        </select>
+      )}
+      {def && (
+        <span className="block text-[11px] leading-tight text-tinta-clara mt-0.5">
+          {def.choose ? `+1 em ${def.choose.count} à escolha${def.choose.except ? ` (menos ${ATTRS.find((a) => a.key === def.choose!.except)!.short})` : ''}` : ''}
+          {def.choose && Object.keys(def.mods).length ? ', ' : ''}
+          {modsText(def.mods)}
+        </span>
+      )}
+    </label>
+  )
+}
+
+/** Recados no canto inferior esquerdo: +1 da raça de escolha e perícias que faltam escolher da classe. */
+function Reminders({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+  const race = ch.raceChoice && can('attrs') ? RACES.find((r) => r.name === ch.race) : undefined
+  const klass = ch.classChoice && can('skills') ? CLASSES[ch.className ?? ''] : undefined
+  if (!race?.choose && !klass) return null
+  return (
+    <div className="fixed left-4 bottom-4 max-lg:bottom-16 z-40 flex flex-col gap-2 w-[min(360px,calc(100vw-32px))]" role="status" aria-live="polite">
+      {race?.choose && <RaceChoice key={ch.id + ch.race} ch={ch} count={race.choose.count} except={race.choose.except} patch={patch} />}
+      {klass && (
+        <div className="frame lit p-3 text-sm levelup-in">
+          <p className="gotica text-lg">{ch.name}: perícias de {ch.className}</p>
+          <p className="mt-1">
+            Já marquei {klass.skills.join(' e ')} como treinada{klass.skills.length > 1 ? 's' : ''}. Falta escolher{' '}
+            {klass.choice ? `${klass.choice.join(' ou ')} e ` : ''}mais {klass.more} perícias{ch.attrs.int > 0 ? ` (+${ch.attrs.int} pela Inteligência)` : ''} na aba Perícias.
+          </p>
+          <div className="flex flex-wrap gap-1 mt-2">
+            {klass.choice?.map((sk) => (
+              <button
+                key={sk}
+                className="btn min-h-7"
+                aria-pressed={!!ch.skills[sk]?.trained}
+                onClick={() => patch({ skills: { ...ch.skills, [sk]: { other: ch.skills[sk]?.other ?? 0, trained: !ch.skills[sk]?.trained } } })}
+              >
+                Treinar {sk}
+              </button>
+            ))}
+            <button className="btn min-h-7 ml-auto" onClick={() => patch({ classChoice: undefined })}>Entendi</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Raça que dá +1 em atributos à escolha: pergunta se já colocou e deixa escolher ali mesmo. */
+function RaceChoice({ ch, count, except, patch }: { ch: Character; count: number; except?: Attr; patch: TabProps['patch'] }) {
+  const [pick, setPick] = useState<Attr[]>([])
+  const toggle = (a: Attr) => setPick((p) => (p.includes(a) ? p.filter((x) => x !== a) : p.length < count ? [...p, a] : p))
+  const apply = () => {
+    const attrs = { ...ch.attrs }
+    const applied = { ...ch.raceApplied }
+    for (const a of pick) {
+      attrs[a] += 1
+      applied[a] = (applied[a] ?? 0) + 1
+    }
+    patch({ attrs, raceApplied: applied, raceChoice: undefined })
+  }
+  const exceptName = except && ATTRS.find((a) => a.key === except)!.name
+  return (
+    <div className="frame lit p-3 text-sm levelup-in">
+      <p className="gotica text-lg">{ch.name}: atributos da raça</p>
+      <p className="mt-1">
+        {ch.race} ganha +1 em {count} atributos diferentes{exceptName ? ` (menos ${exceptName})` : ''}. Você já colocou esses pontos a mais?
+      </p>
+      <div className="grid grid-cols-3 gap-1 mt-2" role="group" aria-label="Escolha os atributos">
+        {ATTRS.map((a) => (
+          <button
+            key={a.key}
+            className="btn min-h-7 px-1 text-xs"
+            aria-pressed={pick.includes(a.key)}
+            disabled={a.key === except || (!pick.includes(a.key) && pick.length >= count)}
+            onClick={() => toggle(a.key)}
+          >
+            {a.name} +1
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2 mt-2">
+        <button className="btn btn-lamp flex-1 min-h-8" disabled={pick.length !== count} onClick={apply}>
+          {pick.length === count ? 'Somar agora' : `Escolha ${count - pick.length}`}
+        </button>
+        <button className="btn min-h-8" onClick={() => patch({ raceChoice: undefined })}>Já coloquei</button>
+      </div>
     </div>
   )
 }

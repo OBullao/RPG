@@ -143,8 +143,8 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
   }
   .paper-field:disabled { border-bottom-style: dotted; opacity: 1; color: var(--color-tinta); }
   .paper-field:focus-visible { outline: 2px solid var(--color-lamparina); outline-offset: 1px; }
-  .paper .btn { background: transparent; border-color: #e6e1d633; }
-  .paper .btn:hover:not(:disabled) { background: #e6e1d60d; border-color: var(--color-ferro-claro); }
+  .paper .btn:not(.btn-lamp):not([aria-pressed="true"]) { background-color: transparent; border-color: #e6e1d633; }
+  .paper .btn:not(.btn-lamp):hover:not(:disabled) { background-color: #e6e1d60d; border-color: var(--color-ferro-claro); }
 }
 
 /* 20 natural: a lamparina chameja. 1 natural: a tinta se espalha. */
