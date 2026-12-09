@@ -424,3 +424,32 @@ describe('ficha completa de Tormenta 20', () => {
     expect(spellDC(ch)).toBe(10 + 3 + 1)
   })
 })
+
+import { classMax, levelForXp, levelGains, xpForLevel } from './rules'
+describe('ficha automática: XP, classe e subida de nível', () => {
+  it('tabela de XP', () => {
+    expect([1, 2, 3, 4, 5].map(xpForLevel)).toEqual([0, 1000, 3000, 6000, 10000])
+    expect(levelForXp(0)).toBe(1)
+    expect(levelForXp(2999)).toBe(2)
+    expect(levelForXp(10000)).toBe(5)
+    expect(levelForXp(10 ** 9)).toBe(20)
+  })
+  it('classe calcula PV e PM; XP sobe o nível e deixa a subida pendente', () => {
+    let c = newCampaign('x')
+    const ch = { ...newCharacter('Ayla', 'p1'), attrs: { for: 0, des: 0, con: 2, int: 0, sab: 3, car: 0 } }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { className: 'Clérigo' } })
+    let a = c.characters[ch.id]
+    expect([a.pvMax, a.pmMax, a.spellAttr]).toEqual([16 + 2, 5, 'sab'])
+    expect([a.pv, a.pm]).toEqual([18, 5]) // ficha nova estava cheia: continua cheia
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { xp: 3500 } })
+    a = c.characters[ch.id]
+    expect(a.level).toBe(3)
+    expect(a.pendingLevelUp).toEqual({ from: 1, to: 3 })
+    expect([a.pvMax, a.pmMax]).toEqual([18 + 2 * (4 + 2), 15])
+    expect(levelGains(a, 1, 3)).toEqual({ pv: 12, pm: 10, known: true })
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { pvBonus: 3 } })
+    expect(c.characters[ch.id].pvMax).toBe(33)
+    expect(classMax({ ...a, className: 'Outra' })).toBeNull()
+  })
+})

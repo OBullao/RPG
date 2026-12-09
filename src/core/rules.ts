@@ -52,6 +52,74 @@ export const spellDC = (c: Character) => 10 + halfLevel(c) + c.attrs[c.spellAttr
 
 export const SIZES = ['Minúsculo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Colossal']
 
+/**
+ * Classes do livro básico: PV no 1º nível (+Con), PV por nível seguinte (+Con) e PM por nível.
+ * attr: atributo-chave de magias sugerido. Valores a conferir no livro.
+ */
+export const CLASSES: Record<string, { pv1: number; pv: number; pm: number; attr?: Attr }> = {
+  Arcanista: { pv1: 8, pv: 2, pm: 6, attr: 'int' },
+  Bárbaro: { pv1: 24, pv: 6, pm: 3 },
+  Bardo: { pv1: 12, pv: 3, pm: 4, attr: 'car' },
+  Bucaneiro: { pv1: 16, pv: 4, pm: 3 },
+  Caçador: { pv1: 16, pv: 4, pm: 4 },
+  Cavaleiro: { pv1: 20, pv: 5, pm: 3 },
+  Clérigo: { pv1: 16, pv: 4, pm: 5, attr: 'sab' },
+  Druida: { pv1: 16, pv: 4, pm: 4, attr: 'sab' },
+  Guerreiro: { pv1: 20, pv: 5, pm: 3 },
+  Inventor: { pv1: 12, pv: 3, pm: 4, attr: 'int' },
+  Ladino: { pv1: 12, pv: 3, pm: 4 },
+  Lutador: { pv1: 20, pv: 5, pm: 3 },
+  Nobre: { pv1: 16, pv: 4, pm: 4 },
+  Paladino: { pv1: 20, pv: 5, pm: 3 },
+}
+
+/** XP para chegar ao nível n: 0, 1.000, 3.000, 6.000, 10.000... (1.000 × n(n−1)/2), até o 20º. */
+export const xpForLevel = (n: number) => (1000 * n * (n - 1)) / 2
+export function levelForXp(xp: number) {
+  let n = 1
+  while (n < 20 && xp >= xpForLevel(n + 1)) n++
+  return n
+}
+
+/** PV e PM máximos pela classe (null se a classe não é do livro: aí são digitados à mão). */
+export function classMax(c: Character) {
+  const k = CLASSES[c.className ?? '']
+  if (!k) return null
+  const con = c.attrs.con
+  return { pvMax: Math.max(1, k.pv1 + con + (c.level - 1) * (k.pv + con) + (c.pvBonus ?? 0)), pmMax: Math.max(0, k.pm * c.level + (c.pmBonus ?? 0)) }
+}
+
+/** Contas automáticas de uma mudança na ficha: XP define o nível; classe, nível, Con e bônus definem PV/PM máximos. */
+export function withAuto(c: Character, p: Partial<Character>): Partial<Character> {
+  const out = { ...p }
+  if (typeof p.xp === 'number') {
+    const level = levelForXp(p.xp)
+    if (level !== c.level) {
+      out.level = level
+      out.pendingLevelUp = level > c.level ? { from: c.pendingLevelUp?.from ?? c.level, to: level } : undefined
+    }
+  }
+  const k = typeof p.className === 'string' ? CLASSES[p.className] : undefined
+  if (k?.attr && !c.spellAttr && !p.spellAttr) out.spellAttr = k.attr
+  const m = classMax({ ...c, ...out })
+  if (m && ['xp', 'level', 'attrs', 'className', 'pvBonus', 'pmBonus'].some((key) => key in p)) {
+    Object.assign(out, m)
+    // mudou classe, atributo ou bônus (não o nível): quem estava cheio continua cheio
+    if (!('xp' in p) && !('level' in p)) {
+      if (c.pv === c.pvMax && !('pv' in p)) out.pv = m.pvMax
+      if (c.pm === c.pmMax && !('pm' in p)) out.pm = m.pmMax
+    }
+  }
+  return out
+}
+
+/** O que se ganha subindo do nível from para o to (PV e PM já com a Constituição). */
+export function levelGains(c: Character, from: number, to: number) {
+  const k = CLASSES[c.className ?? '']
+  const n = Math.max(0, to - from)
+  return { pv: k ? n * (k.pv + c.attrs.con) : 0, pm: k ? n * k.pm : 0, known: !!k }
+}
+
 export function skillBonus(c: Character, name: string) {
   const def = SKILLS.find((s) => s.name === name)
   const st = c.skills[name] ?? { trained: false, other: 0 }

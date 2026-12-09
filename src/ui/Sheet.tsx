@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, SIZES, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus } from '../core/rules'
+import { ATTRS, CLASSES, SIZES, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus, xpForLevel } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
@@ -155,6 +155,12 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         </div>
         <Identity ch={ch} can={can} patch={patch} />
+        {ch.pendingLevelUp && (isGm || ch.owner === me) && (
+          <div className="mx-4 mb-3 lit border px-3 py-2 flex items-center gap-2 text-sm">
+            <span className="flex-1">Subiu para o {ch.pendingLevelUp.to}º nível! Os ganhos ainda não foram aplicados.</span>
+            <button className="btn btn-lamp min-h-7" onClick={() => setSession({ levelUpFor: ch.id })}>Ver ganhos</button>
+          </div>
+        )}
 
         {isGm && (
           <div className="px-4 pb-3 flex flex-wrap gap-2 text-sm">
@@ -221,7 +227,7 @@ export type TabProps = {
   rollTest: (label: string, bonus: number, init?: boolean) => void
 }
 
-function Resource({ label, color, cur, max, temp, keys, can, patch }: TabProps & { label: string; color: string; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character] }) {
+function Resource({ label, color, cur, max, temp, keys, can, patch, auto }: TabProps & { label: string; color: string; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character]; auto: boolean }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (cur / max) * 100)) : 0
   return (
     <div>
@@ -236,7 +242,14 @@ function Resource({ label, color, cur, max, temp, keys, can, patch }: TabProps &
         {(['Atuais', 'Máximos', 'Temporários'] as const).map((l, i) => (
           <label key={l}>
             <span className="label">{l}</span>
-            <Field numeric value={[cur, max, temp][i]} onCommit={(v) => patch({ [keys[i]]: Math.round(v) })} disabled={!can(keys[i])} className="paper-field num text-lg font-bold" />
+            <Field
+              numeric
+              value={[cur, max, temp][i]}
+              onCommit={(v) => patch({ [keys[i]]: Math.round(v) })}
+              disabled={!can(keys[i]) || (i === 1 && auto)}
+              title={i === 1 && auto ? 'Calculado pela classe, nível e Constituição' : undefined}
+              className="paper-field num text-lg font-bold"
+            />
           </label>
         ))}
       </div>
@@ -265,7 +278,7 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
     <div className="px-4 pb-3 grid grid-cols-3 gap-x-3 gap-y-1 text-sm">
       {text('race', 'Raça', 'humano')}
       {text('origin', 'Origem', 'acólito')}
-      {text('className', 'Classe', 'guerreiro')}
+      <ClassField ch={ch} can={can} patch={patch} />
       {text('deity', 'Divindade', 'Khalmyr')}
       <label>
         <span className="label">Tamanho</span>
@@ -275,10 +288,66 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
           ))}
         </select>
       </label>
+      <XpField ch={ch} can={can} patch={patch} />
+    </div>
+  )
+}
+
+/** Classe do livro (calcula PV/PM) ou outra digitada à mão. */
+function ClassField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+  const known = !!CLASSES[ch.className ?? '']
+  const [custom, setCustom] = useState(!known && !!ch.className)
+  return (
+    <label>
+      <span className="label">Classe</span>
+      {custom ? (
+        <Field value={ch.className ?? ''} onCommit={(v) => patch({ className: v.trim() })} disabled={!can('className')} className="paper-field" placeholder="multiclasse, outra…" onBlur={(e) => !e.target.value && setCustom(false)} />
+      ) : (
+        <select
+          className="paper-field"
+          value={known ? ch.className : ''}
+          disabled={!can('className')}
+          onChange={(e) => (e.target.value === '*' ? setCustom(true) : patch({ className: e.target.value }))}
+        >
+          <option value="">Escolha…</option>
+          {Object.keys(CLASSES).map((k) => (
+            <option key={k} value={k}>{k}</option>
+          ))}
+          <option value="*">Outra (digitar)</option>
+        </select>
+      )}
+    </label>
+  )
+}
+
+/** XP: digitar o total ou somar o que ganhou. O nível acompanha sozinho. */
+function XpField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+  const [add, setAdd] = useState('')
+  const xp = ch.xp ?? 0
+  const next = ch.level < 20 ? xpForLevel(ch.level + 1) : undefined
+  const sum = () => {
+    const n = Math.round(Number(add.replace(',', '.')))
+    if (Number.isFinite(n) && n) patch({ xp: Math.max(0, xp + n) })
+    setAdd('')
+  }
+  return (
+    <div className="col-span-3 grid grid-cols-[1fr_1fr] gap-x-3 items-end">
       <label>
         <span className="label">Experiência (XP)</span>
-        <Field numeric value={ch.xp ?? 0} onCommit={(v) => patch({ xp: Math.max(0, Math.round(v)) })} disabled={!can('xp')} className="paper-field num" />
+        <Field numeric value={xp} onCommit={(v) => patch({ xp: Math.max(0, Math.round(v)) })} disabled={!can('xp')} className="paper-field num" />
       </label>
+      {can('xp') && (
+        <div className="flex gap-1 items-end">
+          <label className="flex-1">
+            <span className="label">Somar XP</span>
+            <input className="paper-field num" inputMode="numeric" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sum()} placeholder="+1000" aria-label="XP a somar" />
+          </label>
+          <button className="btn min-h-8 px-2" onClick={sum}>Somar</button>
+        </div>
+      )}
+      <p className="col-span-2 text-xs text-tinta-clara num mt-0.5">
+        {next !== undefined ? `Próximo nível em ${next.toLocaleString('pt-BR')} XP (faltam ${Math.max(0, next - xp).toLocaleString('pt-BR')}).` : 'Nível máximo.'}
+      </p>
     </div>
   )
 }
@@ -362,10 +431,28 @@ function VisionBlock({ ch, can, patch }: TabProps) {
 
 function StatusTab(props: TabProps) {
   const { ch, can, patch, rollTest } = props
+  const klass = CLASSES[ch.className ?? '']
   return (
     <div className="p-4 flex flex-col gap-4">
-      <Resource {...props} label="Pontos de vida" color="#a62c2b" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
-      <Resource {...props} label="Pontos de mana" color="#4a9b8e" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+      <Resource {...props} auto={!!klass} label="Pontos de vida" color="#a62c2b" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
+      <Resource {...props} auto={!!klass} label="Pontos de mana" color="#4a9b8e" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+      {klass && (
+        <div className="text-xs text-tinta-clara -mt-2">
+          <p>
+            Pela classe ({ch.className}): {klass.pv1} PV + Con no 1º nível, +{klass.pv} PV + Con por nível; {klass.pm} PM por nível.
+          </p>
+          <div className="grid grid-cols-2 gap-3 mt-1">
+            <label>
+              <span className="label">PV extras (raça, poderes)</span>
+              <Field numeric value={ch.pvBonus ?? 0} onCommit={(v) => patch({ pvBonus: Math.round(v) })} disabled={!can('pvBonus')} className="paper-field num" />
+            </label>
+            <label>
+              <span className="label">PM extras</span>
+              <Field numeric value={ch.pmBonus ?? 0} onCommit={(v) => patch({ pmBonus: Math.round(v) })} disabled={!can('pmBonus')} className="paper-field num" />
+            </label>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>

@@ -9,6 +9,7 @@ import type { Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
 import GmSettings from './GmSettings'
+import LevelUp from './LevelUp'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
 import LeftPanel from './LeftPanel'
 import { leaveTable } from './Lobby'
@@ -219,6 +220,7 @@ export default function Table() {
       {settings && isGm && <GmSettings onClose={() => setSettings(false)} />}
       <AudioEngine />
       <CritBurst />
+      <LevelUp />
       {!isGm && <HandoutPopup />}
     </div>
   )

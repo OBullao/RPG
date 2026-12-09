@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, replaceCampaign } from '../core/net'
 import { leaveTable } from './Lobby'
 import { exportFile, readFile, replaceAll } from '../core/persist'
-import { migrate } from '../core/rules'
+import { CLASSES, migrate } from '../core/rules'
 import { getSession, toast, useSession } from '../core/store'
 import type { Grid, Perms } from '../core/types'
 import { Field, Sigil } from './ui'
@@ -157,6 +157,10 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
 
         <Sigil variant={2} />
 
+        <ClassNotes />
+
+        <Sigil variant={0} />
+
         <section className="flex flex-col gap-2">
           <h3 className="text-lg">Campanha</h3>
           <label>
@@ -246,6 +250,38 @@ function Permissions() {
           </div>
         </div>
       )}
+    </section>
+  )
+}
+
+/** O que cada classe ganha por nível, anotado pela mesa a partir da tabela do livro. A janela de subida de nível usa isto. */
+function ClassNotes() {
+  const notes = useSession((s) => s.campaign!.classNotes)
+  const [cls, setCls] = useState(Object.keys(CLASSES)[0])
+  const filled = Object.values(notes?.[cls] ?? {}).filter(Boolean).length
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-lg">Progressão das classes</h3>
+      <p className="text-xs text-cinza">
+        Anote o que cada classe ganha em cada nível, a partir da tabela do livro. Na subida de nível isso já aparece preenchido. O que os jogadores escreverem ao subir também fica guardado aqui.
+      </p>
+      <label>
+        <span className="label">Classe</span>
+        <select className="field" value={cls} onChange={(e) => setCls(e.target.value)}>
+          {Object.keys(CLASSES).map((k) => (
+            <option key={k} value={k}>{k}</option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-cinza num">{filled}/20 níveis anotados</p>
+      <div className="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1">
+        {Array.from({ length: 20 }, (_, i) => i + 1).map((l) => (
+          <label key={`${cls}-${l}`} className="grid grid-cols-[2.5rem_1fr] items-center gap-2">
+            <span className="num text-sm text-cinza">{l}º</span>
+            <Field value={notes?.[cls]?.[l] ?? ''} onCommit={(text) => dispatch({ type: 'classNotes/set', cls, level: l, text: text.trim() })} className="field min-h-8" aria-label={`${cls}, ${l}º nível`} />
+          </label>
+        ))}
+      </div>
     </section>
   )
 }

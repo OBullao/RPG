@@ -165,6 +165,10 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 @keyframes flicker { 0%,100% { opacity: .9 } 45% { opacity: 1 } 52% { opacity: .78 } 60% { opacity: .95 } }
 @keyframes ping-ring { from { transform: scale(.3); opacity: 1 } to { transform: scale(2.6); opacity: 0 } }
 
+/* janela de subida de nível */
+.levelup-in { animation: levelup-in .45s cubic-bezier(.2,.9,.25,1.1) both; }
+@keyframes levelup-in { from { transform: translateY(16px) scale(.94); opacity: 0 } to { transform: none; opacity: 1 } }
+
 /* 20 e 1 natural no centro da tela */
 .crit-burst { animation: crit-fade 3s ease-out both; }
 @keyframes crit-fade { 0% { opacity: 0 } 8% { opacity: 1 } 84% { opacity: 1 } 100% { opacity: 0 } }

@@ -5,7 +5,7 @@ import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
 import { saveAsset, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
-import { attackBonus, multiplyDice, sign, uid } from './rules'
+import { attackBonus, levelGains, multiplyDice, sign, uid } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
 import { SCENE_ACTIONS, type Action, type Campaign, type Character, type Id, type LogEntry, type SceneAction } from './types'
 
@@ -22,6 +22,7 @@ export type Intent =
   | { type: 'chat'; text: string }
   | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean }
   | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean }
+  | { type: 'levelup'; charId: Id; abilities: Record<number, string> }
 
 type Msg =
   | { t: 'hello'; pid: Id; secret: string; name: string }
@@ -200,6 +201,7 @@ function handleIntent(pid: Id, i: Intent) {
   // rolagem só para o Mestre: o Mestre pode tirar essa opção dos jogadores
   if ('hidden' in i && i.hidden && pid !== GM && !c.perms.hiddenRolls) return reply(pid, 'O Mestre desligou as rolagens ocultas dos jogadores.')
   const hidden = ('hidden' in i && !!i.hidden) || undefined
+  if (i.type === 'levelup') return applyLevelUp(pid, i.charId, i.abilities)
   if (i.type === 'attack' || i.type === 'use') {
     const ch = c.characters[i.charId]
     if (!ch || (pid !== GM && ch.owner !== pid)) return
@@ -265,6 +267,28 @@ function doUse(pid: Id, ch: Character, kind: 'power' | 'spell', id: Id, hidden: 
   }
   const what = kind === 'spell' ? `lança ${x.name}` : `usa ${x.name}`
   push({ kind: 'system', text: `${ch.name} ${what}${cost ? ` (${cost} PM)` : ''}`.slice(0, 120), detail: x.text.slice(0, 1500) || undefined, hidden: hidden || undefined })
+}
+
+/** Aplica a subida de nível pendente: PV/PM atuais sobem o que foi ganho, habilidades viram poderes, a mesa fica sabendo. */
+function applyLevelUp(pid: Id, charId: Id, abilities: unknown) {
+  const c = getSession().campaign!
+  const ch = c.characters[charId]
+  if (!ch?.pendingLevelUp || (pid !== GM && ch.owner !== pid)) return
+  const { from, to } = ch.pendingLevelUp
+  const g = levelGains(ch, from, to)
+  const texts = Object.entries(typeof abilities === 'object' && abilities ? abilities : {})
+    .map(([lvl, t]) => [Number(lvl), String(t ?? '').trim().slice(0, 300)] as const)
+    .filter(([lvl, t]) => t && Number.isInteger(lvl) && lvl > from && lvl <= to)
+    .sort((a, b) => a[0] - b[0])
+  const powers = [...ch.powers, ...texts.map(([lvl, t]) => ({ id: uid('po_'), name: `Nível ${lvl}: ${t.split('\n')[0].slice(0, 60)}`, cost: 0, text: t }))]
+  hostDispatch({ type: 'char/patch', id: ch.id, patch: { pv: Math.min(ch.pvMax, ch.pv + g.pv), pm: Math.min(ch.pmMax, ch.pm + g.pm), powers, pendingLevelUp: undefined } })
+  // a mesa aprende: o que foi anotado para este nível da classe aparece pronto para o próximo personagem
+  if (ch.className && g.known)
+    for (const [lvl, t] of texts) if (!c.classNotes?.[ch.className]?.[lvl]) hostDispatch({ type: 'classNotes/set', cls: ch.className, level: lvl, text: t })
+  hostDispatch({
+    type: 'log/push',
+    entry: { id: uid('l_'), at: Date.now(), authorId: pid, author: ch.name, kind: 'system', text: `subiu para o ${to}º nível!${g.known ? ` +${g.pv} PV, +${g.pm} PM.` : ''}` },
+  })
 }
 
 function reply(pid: Id, text: string) {
@@ -333,7 +357,7 @@ export function dispatch(a: Action) {
 }
 
 export function intent(i: Intent) {
-  if (i.type !== 'chat' && i.hidden === undefined) {
+  if (i.type !== 'chat' && i.type !== 'levelup' && i.hidden === undefined) {
     const s = getSession()
     if (s.hidden && (isGm() || s.campaign?.perms.hiddenRolls)) {
       i = { ...i, hidden: true }

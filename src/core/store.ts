@@ -17,6 +17,7 @@ export type Session = {
   toasts: { id: number; text: string }[]
   editScene?: Id // Mestre preparando outro mapa (vazio = o ao vivo)
   viewAs?: Id // Mestre vendo como um jogador (ou '*', todos)
+  levelUpFor?: Id // ficha com a janela de subida de nível aberta
 }
 
 const savedVolume = () => {

@@ -105,6 +105,9 @@ export type Character = {
   proficiencies?: string
   craftName?: string // Ofício (qual)
   spellAttr?: Attr // atributo-chave das magias (para a CD)
+  pvBonus?: number // PV extras além da classe (raça, poderes)
+  pmBonus?: number
+  pendingLevelUp?: { from: number; to: number } // subiu de nível e ainda não aplicou os ganhos
 }
 
 export type Roll = {
@@ -179,6 +182,7 @@ export type Campaign = {
   handouts: Record<Id, Handout>
   audio: Audio
   gmNotes?: string // só no Mestre
+  classNotes?: Record<string, Record<number, string>> // o que cada classe ganha em cada nível, anotado pela mesa
 }
 
 /** Ações que mexem num mapa. Sem `scene`, valem para o mapa que o Mestre está editando (ou o ao vivo). */
@@ -215,3 +219,4 @@ export type Action =
   | { type: 'handout/remove'; id: Id }
   | { type: 'audio/set'; audio: Audio }
   | { type: 'gmNotes/set'; text: string }
+  | { type: 'classNotes/set'; cls: string; level: number; text: string }

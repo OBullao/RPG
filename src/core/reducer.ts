@@ -1,7 +1,7 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged } from './fog'
-import { CONDITIONS, MARKERS, tokenBars } from './rules'
+import { CONDITIONS, MARKERS, tokenBars, withAuto } from './rules'
 import type { Action, Campaign, Character, Id, Marker, SceneAction, SceneData, Token } from './types'
 import { pointSeen, seenBy, tokenVision } from './vision'
 
@@ -164,7 +164,7 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return { ...c, characters: { ...c.characters, [a.char.id]: a.char } }
     case 'char/patch': {
       const ch = c.characters[a.id]
-      return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...a.patch } } } : c
+      return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...withAuto(ch, a.patch) } } } : c
     }
     case 'char/remove': {
       // desliga a ficha dos tokens em todos os mapas
@@ -197,6 +197,10 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return { ...c, audio: a.audio }
     case 'gmNotes/set':
       return { ...c, gmNotes: a.text }
+    case 'classNotes/set': {
+      const cur = c.classNotes?.[a.cls] ?? {}
+      return { ...c, classNotes: { ...c.classNotes, [a.cls]: { ...cur, [a.level]: a.text } } }
+    }
   }
 }
 

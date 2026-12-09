@@ -83,6 +83,12 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Habilidades de raça e origem** separadas das **habilidades de classe e poderes**.
 - **Ataques** com alcance. **Magias** com alvo/área, duração e resistência, e a **CD de resistência** calculada (10 + metade do nível + atributo-chave escolhido).
 
+### Etapa 7: ficha automática e subida de nível
+- **XP define o nível:** digite o total ou use **Somar XP**. O nível segue a tabela (0, 1.000, 3.000, 6.000, 10.000 XP… até o 20º) e a "metade do nível" acompanha. A ficha mostra quanto falta para o próximo.
+- **Classe do livro:** as 14 classes num seletor. Com classe, PV e PM máximos são calculados sozinhos (PV do 1º nível + Con, depois PV por nível + Con; PM por nível), com campos para PV/PM extras de raça e poderes. Arcanista, Bardo, Clérigo, Druida e Inventor já sugerem o atributo de magia. "Outra" deixa digitar (multiclasse, classe nova) e aí PV/PM voltam a ser à mão.
+- **Janela de subida de nível:** abre sozinha para o dono da ficha quando o XP passa do limite. Mostra PV, PM, metade do nível e treino ganhos e um campo por nível para as habilidades e poderes da classe. **Aplicar na ficha** soma os ganhos aos PV/PM atuais, guarda as habilidades na aba Combate e avisa a mesa. Funciona mesmo com a ficha travada.
+- **Progressão das classes** (Configurar mesa): o Mestre anota o que cada classe ganha em cada nível, copiando da tabela do livro, e a janela já aparece preenchida. O que os jogadores escrevem ao subir também fica guardado ali.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
