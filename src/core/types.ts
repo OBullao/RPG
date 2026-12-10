@@ -54,6 +54,7 @@ export type Token = {
   torch?: boolean // segurando tocha (vale quando o token não tem ficha ligada; com ficha, vale a da ficha)
   torchRange?: number // até onde a tocha ilumina, em metros (padrão 9)
   threat?: Threat // ficha de ameaça (quando não tem ficha ligada)
+  down?: boolean // só no que o jogador recebe: está com 0 PV ou menos (mesmo sem ver as barras)
 }
 
 /** Porta: um trecho de parede que o Mestre abre e fecha. p = [x1, y1, x2, y2]. */

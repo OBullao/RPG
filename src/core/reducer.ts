@@ -29,8 +29,13 @@ export const canMove = (c: Campaign, pid: Id, t: Token) =>
 /** Pode girar o cone do token? Quem move gira, a menos que o Mestre tenha travado. */
 export const canRotate = (c: Campaign, pid: Id, t: Token) => pid === GM || (!t.lockFacing && canMove(c, pid, t))
 
+/** Raça, classe, origem, divindade e tamanho: o jogador escolhe uma vez, na criação; depois só o Mestre muda. */
+export const ONCE_KEYS: (keyof Character)[] = ['race', 'className', 'origin', 'deity', 'size']
+const chosen = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null)
+export const onceLocked = (ch: Character, key: keyof Character) => ONCE_KEYS.includes(key) && chosen(ch[key])
+
 export const canEditChar = (ch: Character, pid: Id, key: keyof Character) =>
-  pid === GM || (ch.owner === pid && (!ch.locked || FREE_KEYS.includes(key)))
+  pid === GM || (ch.owner === pid && !onceLocked(ch, key) && (!ch.locked || FREE_KEYS.includes(key)))
 
 export const canEditMarker = (pid: Id, m: Marker) => pid === GM || (!!m.owner && m.owner === pid)
 
@@ -80,6 +85,7 @@ export function allowed(c: Campaign, pid: Id, a: Action): boolean {
       if (!ch || ch.npc || !isObj(a.patch)) return false
       if (!ch.owner) return onlyKeys(a.patch, ['owner']) && a.patch.owner === pid // pegar uma ficha livre
       if (ch.owner !== pid || Object.keys(a.patch).some((k) => ['id', 'owner', 'npc', 'locked'].includes(k))) return false
+      if (Object.keys(a.patch).some((k) => onceLocked(ch, k as keyof Character))) return false
       return !ch.locked || onlyKeys(a.patch, FREE_KEYS)
     }
     default:
@@ -420,7 +426,8 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
         const seeBars = t.showBars || canMove(c, pid, t)
         // tocha vem resolvida (a ficha de NPC não vai ao jogador): para o brilho aparecer na tela dele
         const torch = torchOf(c, t)
-        return [id, { ...t, threat: undefined, torch: torch > 0 || undefined, torchRange: torch || undefined, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
+        const real = tokenBars(c, t)
+        return [id, { ...t, threat: undefined, torch: torch > 0 || undefined, torchRange: torch || undefined, bars: seeBars ? real : HIDDEN_BARS, down: (real.pvMax > 0 && real.pv <= 0) || undefined, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
       }),
   )
   const markers = Object.fromEntries(

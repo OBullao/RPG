@@ -1101,6 +1101,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
   const side = image ? Math.min(image.width, image.height) : 0
   const crop = image ? { x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side } : undefined
   const hidden = t.layer === 'gm'
+  const down = t.down || (bars.pvMax > 0 && bars.pv <= 0) // caído: 0 PV ou menos
   const bar = (yy: number, v: number, max: number, color: string) =>
     max > 0 && (
       <>
@@ -1165,6 +1166,13 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         </Group>
       ) : (
         <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="IM Fell English SC" fill="#e9e0cc" listening={false} />
+      )}
+      {down && (
+        <Group listening={false}>
+          <Circle radius={r - 2} fill="#000" opacity={0.55} />
+          <Line points={[-r * 0.55, -r * 0.55, r * 0.55, r * 0.55]} stroke="#e0635a" strokeWidth={Math.max(3, r * 0.14)} lineCap="round" />
+          <Line points={[r * 0.55, -r * 0.55, -r * 0.55, r * 0.55]} stroke="#e0635a" strokeWidth={Math.max(3, r * 0.14)} lineCap="round" />
+        </Group>
       )}
       {conds.length > 0 && (
         <Group y={-r - badge * 0.55} x={-rowW / 2} listening={false}>

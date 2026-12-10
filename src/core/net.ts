@@ -316,11 +316,11 @@ function doAttack(pid: Id, c: Campaign, ch: Character, attackId: Id, hidden: boo
   const tch = to.characterId ? c.characters[to.characterId] : undefined
   const def = tch ? defense(tch) : to.threat?.defense
   const mods = aimMods(x)
-  rollAttack(pid, `${label} → ${to.name}`, attackBonus(ch, a), a, hidden, push, { name: to.name, def: def === undefined ? undefined : def + mods.def, atk: mods.atk, notes: mods.notes })
+  rollAttack(pid, `${label} → ${to.name}`, attackBonus(ch, a), a, hidden, push, { id: to.id, name: to.name, def: def === undefined ? undefined : def + mods.def, atk: mods.atk, notes: mods.notes })
 }
 
 /** Alvo do ataque: Defesa (com cobertura) e ajustes no teste; sem Defesa conhecida, o Mestre decide. */
-type Vs = { name: string; def?: number; atk: number; notes: string[] }
+type Vs = { id: Id; name: string; def?: number; atk: number; notes: string[] }
 
 /** Teste de ataque com o bônus pronto (ficha ou ameaça) e, em seguida, o dano. Contra um alvo, o dano só sai se acertar. */
 function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: boolean, push: Push, vs?: Vs) {
@@ -332,15 +332,22 @@ function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: bo
   }
   const hit = vs?.def === undefined ? undefined : r.total >= vs.def
   const crit = r.nat !== undefined && r.nat >= Math.max(2, Math.min(20, a.crit)) && hit !== false // crítico só vale se acertar
-  push({ kind: 'roll', roll: r, label: label.slice(0, 60), hidden: hidden || undefined, crit: crit || undefined })
-  if (vs) {
+  // contra um alvo, o crítico só aparece junto com o resultado, para não estragar o suspense
+  push({ kind: 'roll', roll: r, label: label.slice(0, 60), hidden: hidden || undefined, crit: (crit && !vs) || undefined })
+  if (!vs) return rollDamage(pid, a, crit, hidden, push, DAMAGE_DELAY)
+  // suspense: o "Acertou" ou "Errou" só aparece 1,3 s depois do dado; o dano, 1,5 s depois disso
+  window.setTimeout(() => {
     const why = vs.notes.length ? ` (${vs.notes.join('; ')})` : ''
     const text = hit === undefined ? `Defesa de ${vs.name} desconhecida: o Mestre decide se acertou${why}.` : hit ? `Acertou ${vs.name}${crit ? ' com um crítico' : ''}!${why}` : `Errou ${vs.name}.${why}`
     push({ kind: 'system', text: text.slice(0, 160), hidden: hidden || undefined })
     // o número da Defesa fica só com o Mestre
     if (vs.def !== undefined) push({ kind: 'system', text: `${r.total} contra Defesa ${vs.def} de ${vs.name}.`.slice(0, 120), to: GM, authorId: GM, author: 'Mesa', hidden: hidden || undefined })
-    if (hit === false) return
-  }
+    if (hit !== false) rollDamage(pid, a, crit, hidden, push, DAMAGE_DELAY, hit ? vs : undefined)
+  }, REVEAL_DELAY)
+}
+
+/** Dano: dados multiplicados no crítico. Com alvo acertado, desconta os PV dele na hora em que o dado aparece. */
+function rollDamage(pid: Id, a: Attack, crit: boolean, hidden: boolean, push: Push, delay: number, target?: Vs) {
   if (!a.damage.trim()) return
   const mult = Math.max(2, Math.round(a.mult) || 2)
   let d: ReturnType<typeof roll>
@@ -349,11 +356,41 @@ function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: bo
   } catch {
     return reply(pid, `O dano de "${a.name}" não é uma fórmula válida (use algo como 1d8+4).`)
   }
-  const dmg = `${a.name}: dano${crit ? ` crítico ×${mult}` : ''}${a.type ? ` (${a.type})` : ''}`
-  // o dano chega 1,5 s depois do teste: dá tempo de ver se acertou (suspense)
-  window.setTimeout(() => push({ kind: 'roll', roll: { ...d, nat: undefined }, label: dmg.slice(0, 60), hidden: hidden || undefined }), DAMAGE_DELAY)
+  const dmg = `${a.name}: dano${crit ? ` crítico ×${mult}` : ''}${a.type ? ` (${a.type})` : ''}${target ? ` em ${target.name}` : ''}`
+  window.setTimeout(() => {
+    push({ kind: 'roll', roll: { ...d, nat: undefined }, label: dmg.slice(0, 60), hidden: hidden || undefined })
+    if (target) applyDamage(target.id, d.total, hidden, push)
+  }, delay)
 }
+const REVEAL_DELAY = 1300
 const DAMAGE_DELAY = 1500
+
+/**
+ * Tira PV do alvo: a RD da ficha de ameaça desconta antes; na ficha de personagem, os PV temporários vão primeiro.
+ * Personagem pode ficar negativo (regra de PV abaixo de 0); token sem ficha para no 0.
+ */
+function applyDamage(id: Id, total: number, hidden: boolean, push: Push) {
+  const c = getSession().campaign
+  const t = c?.tokens[id]
+  if (!c || !t) return
+  const ch = t.characterId ? c.characters[t.characterId] : undefined
+  const rd = ch ? 0 : Math.max(0, Math.round(t.threat?.rd ?? 0))
+  const dmg = Math.max(0, Math.round(total) - rd)
+  const before = ch ? ch.pv : t.bars.pv
+  let after = before
+  if (ch) {
+    const fromTemp = Math.min(Math.max(0, ch.pvTemp), dmg)
+    after = ch.pv - (dmg - fromTemp)
+    if (dmg) hostDispatch({ type: 'char/patch', id: ch.id, patch: { pvTemp: ch.pvTemp - fromTemp, pv: after } })
+  } else {
+    after = Math.max(0, t.bars.pv - dmg)
+    if (dmg) hostDispatch({ type: 'token/patch', id, patch: { bars: { ...t.bars, pv: after } } })
+  }
+  const max = ch ? ch.pvMax : t.bars.pvMax
+  const fell = max > 0 && before > 0 && after <= 0
+  const text = !dmg ? `A RD ${rd} de ${t.name} segura todo o dano.` : `${t.name} sofre ${dmg} de dano${rd ? ` (RD ${rd})` : ''}${fell ? ' e cai!' : '.'}`
+  push({ kind: 'system', text: text.slice(0, 120), hidden: hidden || undefined })
+}
 
 /**
  * Usar poder ou lançar magia: gasta os PM (temporários primeiro) e registra no log.

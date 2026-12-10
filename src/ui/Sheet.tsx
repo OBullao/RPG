@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
-import { GM, canEditChar } from '../core/reducer'
+import { GM, ONCE_KEYS, canEditChar, onceLocked } from '../core/reducer'
 import { AMNESIC_NOTE, SIZE_RULES, sizeRule, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
@@ -133,27 +133,32 @@ function CharacterSheet({ ch }: { ch: Character }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="paper flex-1 min-h-0 overflow-y-auto">
-        <div className="p-4 flex gap-3 items-start">
-          <button
-            className="w-16 h-16 shrink-0 border border-tinta/50 bg-tinta/10 overflow-hidden disabled:cursor-default"
-            onClick={changePortrait}
-            disabled={!can('portrait')}
-            aria-label="Trocar retrato"
-            title={can('portrait') ? 'Trocar retrato' : undefined}
-          >
-            {portrait ? <img src={portrait} alt="" className="w-full h-full object-cover" /> : <span className="gotica text-3xl text-tinta/50">{ch.name[0]}</span>}
+        <div className="sheet-hero px-4 pt-4 pb-3 flex gap-4 items-center">
+          <button className="portrait-frame shrink-0" onClick={changePortrait} disabled={!can('portrait')} aria-label="Trocar retrato" title={can('portrait') ? 'Trocar retrato' : undefined}>
+            <span className="portrait-face">
+              {portrait ? <img src={portrait} alt="" className="w-full h-full object-cover" /> : <span className="gotica text-4xl text-tinta/60">{ch.name[0]}</span>}
+            </span>
+            <span className="level-badge num" aria-label={`Nível ${ch.level}`}>{ch.level}</span>
           </button>
           <div className="flex-1 min-w-0">
-            <Field value={ch.name} onCommit={(name) => patch({ name })} disabled={!can('name')} className="paper-field gotica text-2xl" aria-label="Nome" />
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm">
-              <label className="flex items-center gap-1">
-                Nível <Field numeric value={ch.level} onCommit={(v) => patch({ level: Math.max(1, Math.min(20, Math.round(v))) })} disabled={!can('level')} className="paper-field num w-10 text-center" />
+            <Field value={ch.name} onCommit={(name) => patch({ name })} disabled={!can('name')} className="paper-field gotica text-[1.7rem] leading-tight" aria-label="Nome" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-sm text-tinta-clara">
+              <label className="flex items-center gap-1 text-tinta">
+                Nível <Field numeric value={ch.level} onCommit={(v) => patch({ level: Math.max(1, Math.min(20, Math.round(v))) })} disabled={!can('level')} className="paper-field num w-9 text-center min-h-6" />
               </label>
-              <span className="text-tinta-clara">metade do nível {sign(halfLevel(ch))}</span>
-              {ch.owner && players[ch.owner] && <span className="text-tinta-clara">Jogador: {players[ch.owner].name}</span>}
-              {ch.locked && !isGm && <span className="text-tinta-clara">Ficha travada pelo Mestre</span>}
+              <span className="gotica text-base text-tinta">{ch.className || 'sem classe'}</span>
+              <span>metade do nível {sign(halfLevel(ch))}</span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 text-xs text-tinta-clara mt-0.5">
+              {ch.owner && players[ch.owner] && <span>Jogador: {players[ch.owner].name}</span>}
+              {ch.locked && !isGm && <span>Ficha travada pelo Mestre</span>}
             </div>
           </div>
+        </div>
+        <div className="px-4 pb-3 flex flex-col gap-2">
+          <XpMeter ch={ch} />
+          <Meter label="PV" tone="pv" icon={HEART} cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} />
+          <Meter label="PM" tone="pm" icon={STAR} cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} />
         </div>
         <Identity ch={ch} can={can} patch={patch} />
         <Reminders ch={ch} can={can} patch={patch} />
@@ -184,7 +189,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-px bg-black border-y border-ferro" role="tablist">
+        <div className="sheet-tabs grid grid-cols-3 gap-1.5 px-3 py-2.5" role="tablist" aria-label="Partes da ficha">
           {(
             [
               ['status', 'Status'],
@@ -199,7 +204,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
               key={t}
               role="tab"
               aria-selected={tab === t}
-              className="py-2 text-sm"
+              className="py-1.5 text-sm"
               onClick={() => setTab(t)}
             >
               {label}
@@ -229,16 +234,12 @@ export type TabProps = {
   rollTest: (label: string, bonus: number, init?: boolean) => void
 }
 
-function Resource({ label, color, cur, max, temp, keys, can, patch, auto }: TabProps & { label: string; color: string; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character]; auto: boolean }) {
-  const pct = max > 0 ? Math.min(100, Math.max(0, (cur / max) * 100)) : 0
+function Resource({ label, cur, max, temp, keys, can, patch, auto }: TabProps & { label: string; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character]; auto: boolean }) {
   return (
     <div>
       <div className="flex items-baseline justify-between">
         <span className="gotica text-lg">{label}</span>
         {temp > 0 && <span className="text-sm text-tinta-clara num">+{temp} temporários</span>}
-      </div>
-      <div className="h-2 bg-tinta/20 mt-1" aria-hidden="true">
-        <div className="h-full" style={{ width: `${pct}%`, background: color }} />
       </div>
       <div className="grid grid-cols-3 gap-2 mt-1">
         {(['Atuais', 'Máximos', 'Temporários'] as const).map((l, i) => (
@@ -312,6 +313,9 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
         </select>
       </label>
       <XpField ch={ch} can={can} patch={patch} />
+      {ONCE_KEYS.some((k) => onceLocked(ch, k) && !can(k)) && (
+        <p className="col-span-3 text-xs text-tinta-clara">Raça, origem, classe, divindade e tamanho se escolhem uma vez, na criação. Para trocar, peça ao Mestre.</p>
+      )}
       {ch.origin && ORIGIN_BENEFITS[ch.origin] && <OriginBenefits ch={ch} can={can} />}
       {ch.deity && (
         <label className="col-span-3">
@@ -590,33 +594,40 @@ function VisionBlock({ ch, can, patch }: TabProps) {
   const range = ch.visionRange ?? DEFAULT_VISION.range
   const torchM = ch.torchRange ?? DEFAULT_TORCH
   const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
+  const yesNo = (key: 'darkvision' | 'torch', label: string) => (
+    <div className="flex gap-1" role="radiogroup" aria-label={label}>
+      {[true, false].map((v) => (
+        <button key={String(v)} role="radio" aria-checked={!!ch[key] === v} aria-pressed={!!ch[key] === v} disabled={!can(key)} className="btn min-h-7 px-2.5 text-sm" onClick={() => patch({ [key]: v })}>
+          {v ? 'Sim' : 'Não'}
+        </button>
+      ))}
+    </div>
+  )
   return (
     <div>
-      <span className="gotica text-lg">Visão</span>
-      <div className="grid grid-cols-2 gap-3 mt-1">
-        <label>
-          <span className="label">Alcance (m)</span>
-          <Field numeric value={range} onCommit={(v) => patch({ visionRange: Math.max(0, v) })} disabled={!can('visionRange')} className="paper-field num text-2xl font-bold" />
+      <h3 className="ornament">Visão</h3>
+      <div className="mt-1">
+        <label className="sheet-row">
+          <span>Visão</span>
+          <span className="flex items-center gap-1">
+            <Field numeric value={range} onCommit={(v) => patch({ visionRange: Math.max(0, v) })} disabled={!can('visionRange')} className="paper-field num text-right w-14 text-lg" aria-label="Alcance da visão em metros" />
+            <span className="text-tinta-clara">m</span>
+          </span>
         </label>
-        <fieldset>
-          <legend className="label">Visão no escuro</legend>
-          <div className="flex gap-1 mt-1" role="radiogroup">
-            {[true, false].map((v) => (
-              <button
-                key={String(v)}
-                role="radio"
-                aria-checked={!!ch.darkvision === v}
-                disabled={!can('darkvision')}
-                className={`btn min-h-8 flex-1 ${!!ch.darkvision === v ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
-                onClick={() => patch({ darkvision: v })}
-              >
-                {v ? 'Sim' : 'Não'}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <div className="sheet-row">
+          <span>Visão no escuro</span>
+          {yesNo('darkvision', 'Visão no escuro')}
+        </div>
+        <div className="sheet-row">
+          <span>Tocha</span>
+          <span className="flex items-center gap-2">
+            {yesNo('torch', 'Segurando tocha')}
+            <Field numeric value={torchM} onCommit={(v) => patch({ torchRange: Math.max(0, v) })} disabled={!can('torchRange')} className="paper-field num text-right w-12 text-lg" aria-label="Alcance da tocha em metros" />
+            <span className="text-tinta-clara">m</span>
+          </span>
+        </div>
       </div>
-      <p className="text-xs text-tinta-clara mt-1">
+      <p className="text-xs text-tinta-clara mt-1.5">
         {scene.dark
           ? ch.darkvision
             ? `Mapa escuro: com visão no escuro, enxerga os ${fmt(range)} inteiros.`
@@ -625,29 +636,6 @@ function VisionBlock({ ch, can, patch }: TabProps) {
               : `Mapa escuro: sem visão no escuro, enxerga só ${fmt(range * DARK_LEFT)} (20%).`
           : 'Em mapa escuro, sem visão no escuro, sobra só 20% do alcance; a tocha ilumina até o alcance dela.'}
       </p>
-      <div className="grid grid-cols-2 gap-3 mt-2">
-        <fieldset>
-          <legend className="label">Segurando tocha</legend>
-          <div className="flex gap-1 mt-1" role="radiogroup">
-            {[true, false].map((v) => (
-              <button
-                key={String(v)}
-                role="radio"
-                aria-checked={!!ch.torch === v}
-                disabled={!can('torch')}
-                className={`btn min-h-8 flex-1 ${!!ch.torch === v ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
-                onClick={() => patch({ torch: v })}
-              >
-                {v ? 'Sim' : 'Não'}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <label>
-          <span className="label">Alcance da tocha (m)</span>
-          <Field numeric value={torchM} onCommit={(v) => patch({ torchRange: Math.max(0, v) })} disabled={!can('torchRange')} className="paper-field num text-2xl font-bold" />
-        </label>
-      </div>
     </div>
   )
 }
@@ -721,47 +709,78 @@ function StatusTab(props: TabProps) {
   const klass = CLASSES[ch.className ?? '']
   return (
     <div className="p-4 flex flex-col gap-4">
-      <Resource {...props} auto={!!klass} label="Pontos de vida" color="#a62c2b" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
-      <Resource {...props} auto={!!klass} label="Pontos de mana" color="#4a9b8e" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
-      {can('pv') && <RestBox ch={ch} />}
-      {klass && (
-        <div className="text-xs text-tinta-clara -mt-2">
-          <p>
-            Pela classe ({ch.className}): {klass.pv1} PV + Con no 1º nível, +{klass.pv} PV + Con por nível; {klass.pm} PM por nível.
-          </p>
-          {CLASS_TABLE[ch.className!] && <ClassTable cls={ch.className!} level={ch.level} />}
-          <div className="grid grid-cols-2 gap-3 mt-1">
-            <label>
-              <span className="label">PV extras (raça, poderes)</span>
-              <Field numeric value={ch.pvBonus ?? 0} onCommit={(v) => patch({ pvBonus: Math.round(v) })} disabled={!can('pvBonus')} className="paper-field num" />
-            </label>
-            <label>
-              <span className="label">PM extras</span>
-              <Field numeric value={ch.pmBonus ?? 0} onCommit={(v) => patch({ pmBonus: Math.round(v) })} disabled={!can('pmBonus')} className="paper-field num" />
-            </label>
-          </div>
+      <div>
+        <div className="shield-row">
+          <svg viewBox="0 0 24 24" className="w-7 h-7 shrink-0" aria-hidden="true">
+            <path d="M12 2.5 20 5.5v6.2c0 4.6-3.3 8.3-8 9.8-4.7-1.5-8-5.2-8-9.8V5.5z" fill="#2a251e" stroke="#c9a45c" strokeWidth="1.4" />
+            <path d="M12 6.5v11M7.5 9.5h9" stroke="#c9a45c" strokeWidth="1" opacity=".6" />
+          </svg>
+          <span className="gotica text-xl flex-1">Defesa</span>
+          <span className="num text-3xl font-semibold" aria-label={`Defesa ${defense(ch)}`}>{defense(ch)}</span>
         </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <span className="label">Defesa</span>
-          <div className="flex items-baseline gap-2">
-            <span className="num text-3xl font-bold">{defense(ch)}</span>
-            <span className="text-xs text-tinta-clara num">
-              10 + Des {sign(ch.attrs.des)} + arm. {ch.armorBonus ?? 0} + esc. {ch.shieldBonus ?? 0} + outros {ch.defenseBonus}
-            </span>
-          </div>
-        </div>
-        <label>
-          <span className="label">Deslocamento (m)</span>
-          <Field numeric value={ch.speed} onCommit={(v) => patch({ speed: v })} disabled={!can('speed')} className="paper-field num text-2xl font-bold" />
+        <p className="text-xs text-tinta-clara num mt-1 px-1">
+          10 + Des {sign(ch.attrs.des)} + armadura {ch.armorBonus ?? 0} + escudo {ch.shieldBonus ?? 0} + outros {ch.defenseBonus}
+        </p>
+        <label className="sheet-row mt-2">
+          <span>Deslocamento</span>
+          <span className="flex items-center gap-1">
+            <Field numeric value={ch.speed} onCommit={(v) => patch({ speed: v })} disabled={!can('speed')} className="paper-field num text-right w-14 text-lg" />
+            <span className="text-tinta-clara">m</span>
+          </span>
         </label>
       </div>
 
-      <ArmorBlock {...props} />
+      <div>
+        <h3 className="ornament">Atributos</h3>
+        <div className="grid grid-cols-3 gap-2.5 mt-2">
+          {ATTRS.map((a) => (
+            <div key={a.key} className="attr-box">
+              <span className="attr-abbr">{a.key.toUpperCase()}</span>
+              <Field
+                numeric
+                value={ch.attrs[a.key]}
+                onCommit={(v) => patch({ attrs: { ...ch.attrs, [a.key]: Math.round(v) } })}
+                disabled={!can('attrs')}
+                className="attr-value num"
+                aria-label={a.name}
+              />
+              <button className="attr-roll" onClick={() => rollTest(a.name, ch.attrs[a.key])} title={`Rolar teste de ${a.name} (1d20${sign(ch.attrs[a.key])})`}>
+                {a.name}
+              </button>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-tinta-clara mt-1.5 text-center">Toque no nome embaixo do valor para rolar o teste.</p>
+      </div>
 
       <VisionBlock {...props} />
+
+      <div className="flex flex-col gap-3">
+        <h3 className="ornament">Vida e mana</h3>
+        <Resource {...props} auto={!!klass} label="Pontos de vida" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
+        <Resource {...props} auto={!!klass} label="Pontos de mana" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+        {can('pv') && <RestBox ch={ch} />}
+        {klass && (
+          <div className="text-xs text-tinta-clara">
+            <p>
+              Pela classe ({ch.className}): {klass.pv1} PV + Con no 1º nível, +{klass.pv} PV + Con por nível; {klass.pm} PM por nível.
+            </p>
+            {CLASS_TABLE[ch.className!] && <ClassTable cls={ch.className!} level={ch.level} />}
+            <div className="grid grid-cols-2 gap-3 mt-1">
+              <label>
+                <span className="label">PV extras (raça, poderes)</span>
+                <Field numeric value={ch.pvBonus ?? 0} onCommit={(v) => patch({ pvBonus: Math.round(v) })} disabled={!can('pvBonus')} className="paper-field num" />
+              </label>
+              <label>
+                <span className="label">PM extras</span>
+                <Field numeric value={ch.pmBonus ?? 0} onCommit={(v) => patch({ pmBonus: Math.round(v) })} disabled={!can('pmBonus')} className="paper-field num" />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <ArmorBlock {...props} />
 
       <label>
         <span className="gotica text-lg block">Proficiências e outras características</span>
@@ -774,30 +793,43 @@ function StatusTab(props: TabProps) {
           placeholder="Armas simples e marciais, armaduras leves, escudos…"
         />
       </label>
+    </div>
+  )
+}
 
-      <div>
-        <span className="gotica text-lg">Atributos</span>
-        <p className="text-xs text-tinta-clara">Toque no nome para rolar um teste de atributo.</p>
-        <div className="grid grid-cols-3 gap-2 mt-2">
-          {ATTRS.map((a) => (
-            <div key={a.key} className="border border-tinta/40 p-2 text-center">
-              <button className="text-sm underline decoration-tinta/30 underline-offset-2 hover:decoration-tinta" onClick={() => rollTest(a.name, ch.attrs[a.key])}>
-                {a.name}
-              </button>
-              <Field
-                numeric
-                value={ch.attrs[a.key]}
-                onCommit={(v) => patch({ attrs: { ...ch.attrs, [a.key]: Math.round(v) } })}
-                disabled={!can('attrs')}
-                className="paper-field num text-2xl font-bold text-center"
-                aria-label={a.name}
-              />
-            </div>
-          ))}
-        </div>
+const HEART = <path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z" />
+const STAR = <path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9z" />
+
+/** Barra de progresso da ficha: PV, PM ou XP, com o número à direita. Temporários aparecem como uma faixa clara por cima. */
+function Meter({ label, tone, icon, cur, max, temp = 0, text }: { label: string; tone: 'pv' | 'pm' | 'xp'; icon?: React.ReactNode; cur: number; max: number; temp?: number; text?: string }) {
+  const pct = (v: number) => (max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : 0)
+  return (
+    <div className={`meter-row meter-${tone}`}>
+      <div className="flex items-baseline gap-1.5">
+        {icon && (
+          <svg viewBox="0 0 24 24" className="meter-icon" aria-hidden="true">
+            {icon}
+          </svg>
+        )}
+        <span className="gotica text-base">{label}</span>
+        <span className="flex-1" />
+        <span className="num text-sm">{text ?? `${cur}/${max}`}</span>
+        {temp > 0 && <span className="num text-xs text-tinta-clara">+{temp}</span>}
+      </div>
+      <div className="meter" role="meter" aria-label={label} aria-valuenow={cur} aria-valuemin={0} aria-valuemax={max}>
+        <div className="meter-fill" style={{ width: `${pct(cur)}%` }} />
+        {temp > 0 && <div className="meter-temp" style={{ width: `${pct(temp)}%` }} />}
       </div>
     </div>
   )
+}
+
+/** XP: do começo do nível atual até o próximo. */
+function XpMeter({ ch }: { ch: Character }) {
+  const xp = ch.xp ?? 0
+  if (ch.level >= 20) return <Meter label="XP" tone="xp" cur={1} max={1} text={`${xp.toLocaleString('pt-BR')} XP · nível máximo`} />
+  const from = xpForLevel(ch.level), to = xpForLevel(ch.level + 1)
+  return <Meter label="XP" tone="xp" cur={Math.max(0, xp - from)} max={to - from} text={`${xp.toLocaleString('pt-BR')} / ${to.toLocaleString('pt-BR')} XP`} />
 }
 
 function SkillsTab({ ch, can, patch, rollTest }: TabProps) {

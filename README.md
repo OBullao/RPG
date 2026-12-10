@@ -197,6 +197,19 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - As chaves Cobertura e Flanquear ligam e desligam as duas regras para a mesa toda (parede no caminho inteiro continua impedindo o ataque).
 - **Visual novo:** pedra entalhada, ferro velho com ferragens nos cantos e luz de lanterna no que está ativo. Títulos, abas e botões em versalete de crônica (IM Fell English), números em fonte mono (IBM Plex Mono). O log virou a crônica da mesa: cada rolagem é uma página de pergaminho. Atrás do mapa, o poço da megaestrutura.
 
+### Etapa 24: resultado com suspense, dano de verdade e ficha nova
+- **Ataque com alvo:** o dado aparece; 1,3 s depois sai "Acertou" ou "Errou"; 1,5 s depois disso, o dano.
+- **O dano desconta os PV do alvo na hora:**
+  - Ficha de ameaça: a RD segura parte do dano. Token sem ficha para no 0.
+  - Ficha de personagem: os PV temporários vão primeiro e os PV podem ficar negativos.
+  - O log diz "Orc sofre 3 de dano (RD 2)" e "… e cai!" ao chegar a 0. Quem cai ganha um X vermelho no mapa, visto por todos, mesmo por quem não vê as barras de PV.
+- **Raça, classe, origem, divindade e tamanho:** o jogador escolhe uma vez, na criação; depois o campo trava e só o Mestre troca.
+- **Ficha nova:**
+  - Retrato redondo com selo de nível e barras de XP (do nível atual ao próximo), PV e PM.
+  - Abas em grade 3×2.
+  - Defesa num escudo e atributos em molduras (toque no nome embaixo para rolar).
+  - Seção Visão com alcance, visão no escuro e tocha.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

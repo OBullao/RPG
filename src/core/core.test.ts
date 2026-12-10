@@ -96,6 +96,21 @@ describe('permissões', () => {
     expect(allowed(c, 'p2', { type: 'char/patch', id: mine.id, patch: { pv: 3 } })).toBe(false)
   })
 
+  it('raça, classe, origem, divindade e tamanho: o jogador escolhe uma vez, depois só o Mestre', () => {
+    const c0 = newCampaign('T')
+    const ch = newCharacter('Ana', 'p1')
+    let c = reduce(c0, { type: 'char/upsert', char: ch })
+    const set = (patch: object, who = 'p1') => allowed(c, who, { type: 'char/patch', id: ch.id, patch })
+    expect(set({ race: 'Humano' })).toBe(true)
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { race: 'Humano', className: 'Guerreiro', deity: '' } })
+    expect(set({ race: 'Elfo' })).toBe(false)
+    expect(set({ className: 'Mago' })).toBe(false)
+    expect(set({ deity: 'Khalmyr' })).toBe(true) // ainda vazia: dá para escolher
+    expect(set({ size: 'Pequeno' })).toBe(true)
+    expect(set({ race: 'Elfo' }, GM)).toBe(true)
+    expect(set({ pv: 3 })).toBe(true)
+  })
+
   it('jogador pega ficha livre ou cria a sua, nunca NPC', () => {
     const { c, free, npc } = base()
     expect(allowed(c, 'p2', { type: 'char/patch', id: free.id, patch: { owner: 'p2' } })).toBe(true)
