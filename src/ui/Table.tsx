@@ -10,6 +10,7 @@ import type { Campaign, Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
 import EnemyBar from './EnemyBar'
+import GroupPanel from './GroupPanel'
 import GmSettings from './GmSettings'
 import LevelUp from './LevelUp'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
@@ -51,6 +52,7 @@ export default function Table() {
   const lastTurn = useRef<{ id: Id; facing: number; at: number } | null>(null)
   const [gmLayer, setGmLayer] = useState(false)
   const [selected, setSelected] = useState<Id | null>(null)
+  const [group, setGroup] = useState<Id[]>([])
   const [shareRuler, setShareRuler] = useState(true)
   const [left, setLeft] = useState(wide)
   const [right, setRight] = useState(wide)
@@ -79,6 +81,7 @@ export default function Table() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && isGm) return void (e.preventDefault(), undo())
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Escape') setGroup([])
       const k = e.key.toLowerCase()
       const c = editCampaign()
       const t = selected ? c.tokens[selected] : undefined
@@ -97,7 +100,11 @@ export default function Table() {
         dispatch({ type: 'token/patch', id: t.id, patch: { facing } })
       }
       else if (k === 'o' && isGm) setGmLayer((v) => !v)
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && isGm && group.length > 1) {
+        if (!confirm(`Remover os ${group.length} tokens do mapa?`)) return
+        group.forEach((id) => dispatch({ type: 'token/remove', id }))
+        setGroup([])
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         if (c.tokens[selected] && isGm) dispatch({ type: 'token/remove', id: selected })
         else if (c.markers[selected] && canEditMarker(getSession().me, c.markers[selected])) dispatch({ type: 'marker/remove', id: selected })
         else return
@@ -106,7 +113,7 @@ export default function Table() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isGm, selected])
+  }, [isGm, selected, group])
 
   const openSide = (side: 'left' | 'right') => {
     if (side === 'left') setLeft((v) => !v)
@@ -137,7 +144,19 @@ export default function Table() {
 
         <div className="relative flex-1 min-w-0 flex flex-col">
           <div className="relative flex-1 min-h-0">
-          <MapView tool={tool} fog={fog} mark={mark} wall={wall} gmLayer={gmLayer} selected={selected} onSelect={setSelected} shareRuler={shareRuler} />
+          <MapView
+            tool={tool}
+            fog={fog}
+            mark={mark}
+            wall={wall}
+            gmLayer={gmLayer}
+            selected={selected}
+            onSelect={setSelected}
+            shareRuler={shareRuler}
+            group={isGm && !viewAs ? group : []}
+            onGroup={setGroup}
+            onToolDone={() => setTool('select')}
+          />
           {isGm && <MapBanner />}
 
           <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap items-start gap-2 pointer-events-none">
@@ -175,10 +194,22 @@ export default function Table() {
             )}
             {tool === 'fog' && isGm && <FogBar fog={fog} setFog={setFog} />}
             {tool === 'wall' && isGm && <WallBar wall={wall} setWall={setWall} />}
+            {tool === 'calib' && isGm && (
+              <div className="frame flex flex-wrap items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm max-w-full">
+                <span>
+                  Arraste de um canto ao canto oposto de <strong>um</strong> quadradinho desenhado no mapa. Aproxime antes (+) para acertar melhor.
+                </span>
+                <button className="btn" onClick={() => setTool('select')}>Cancelar</button>
+              </div>
+            )}
             {tool === 'mark' && <MarkBar mark={mark} setMark={setMark} isGm={isGm} gmLayer={gmLayer} />}
           </div>
 
-          {sel === 'token' && selected && <TokenInspector id={selected} onClose={() => setSelected(null)} />}
+          {isGm && !viewAs && group.length > 1 ? (
+            <GroupPanel ids={group} onClear={() => setGroup([])} />
+          ) : (
+            sel === 'token' && selected && <TokenInspector id={selected} onClose={() => setSelected(null)} />
+          )}
           {sel === 'marker' && selected && <MarkerInspector id={selected} onClose={() => setSelected(null)} />}
 
           <button className="btn absolute bottom-3 left-3 max-lg:hidden px-2" onClick={() => openSide('left')} aria-label={left ? 'Esconder painel de dados' : 'Mostrar painel de dados'}>
@@ -188,7 +219,7 @@ export default function Table() {
             {right ? '›' : '‹'}
           </button>
           </div>
-          {isGm && <EnemyBar selected={selected} onSelect={setSelected} />}
+          {isGm && <EnemyBar selected={selected} onSelect={setSelected} group={group} onGroup={setGroup} gmLayer={gmLayer} />}
         </div>
 
         <aside className={`${right ? 'flex' : 'hidden'} flex-col w-[370px] max-lg:w-full shrink-0 border-l border-ferro pillars max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl`}>
@@ -224,7 +255,7 @@ export default function Table() {
         </button>
       </nav>
 
-      {settings && isGm && <GmSettings onClose={() => setSettings(false)} />}
+      {settings && isGm && <GmSettings onClose={() => setSettings(false)} onCalibrate={() => (setSettings(false), setTool('calib'))} />}
       <AudioEngine />
       <CritBurst />
       <LevelUp />
@@ -336,7 +367,8 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
       </label>
       <span className="w-px self-stretch bg-ferro mx-1" />
       <button className="btn" aria-pressed={wall.mode === 'draw'} onClick={() => setWall({ mode: 'draw' })}>Desenhar paredes</button>
-      <button className="btn" aria-pressed={wall.mode === 'erase'} onClick={() => setWall({ mode: 'erase' })}>Apagar parede</button>
+      <button className="btn" aria-pressed={wall.mode === 'door'} onClick={() => setWall({ mode: 'door' })} title="Porta: um trecho que você abre e fecha com um clique (ferramenta Mover)">Pôr porta</button>
+      <button className="btn" aria-pressed={wall.mode === 'erase'} onClick={() => setWall({ mode: 'erase' })}>Apagar parede ou porta</button>
       {c.walls.length > 0 && (
         <button className="btn btn-danger" onClick={() => confirm(`Apagar as ${c.walls.length} paredes deste mapa?`) && dispatch({ type: 'wall/set', walls: [] })}>
           Apagar todas
@@ -352,7 +384,11 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
         </button>
       )}
       <span className="text-cinza px-2">
-        {wall.mode === 'draw' ? 'Clique ponto a ponto; dois cliques terminam. Só você vê as paredes.' : 'Clique numa parede para apagar.'}
+        {wall.mode === 'draw'
+          ? 'Clique ponto a ponto; dois cliques terminam. Só você vê as paredes.'
+          : wall.mode === 'door'
+            ? 'Clique numa ponta e depois na outra. Para abrir e fechar, use Mover e clique no quadradinho da porta.'
+            : 'Clique numa parede ou porta para apagar.'}
       </span>
     </div>
   )

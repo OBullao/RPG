@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, TOKEN_VIEW, canRotate } from '../core/reducer'
-import { CONDITIONS, sign, skillBonus } from '../core/rules'
+import { CONDITIONS, sign, skillBonus, tokenBars, uid } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import { DEFAULT_FACING, DEFAULT_VISION, visionRange } from '../core/vision'
 import { useEditCampaign } from './useMap'
@@ -35,6 +35,16 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
   const toInitiative = () => {
     const bonus = ch ? skillBonus(ch, 'Iniciativa') : 0
     intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${t.name}: Iniciativa`, init: { name: t.name, tokenId: t.id } })
+  }
+  const saveBeast = () => {
+    const name = t.name.replace(/\s+\d+$/, '').trim() || t.name
+    const old = Object.values(c.bestiary ?? {}).find((b) => b.name === name)
+    if (old && !confirm(`Já existe "${name}" no bestiário. Trocar pelo deste token?`)) return
+    const { id: _i, x: _x, y: _y, controlledBy: _cb, characterId: _ch, conditions: _co, condTurns: _ct, facing: _f, ...rest } = t
+    const b = tokenBars(c, t)
+    const bid = old?.id ?? uid('b_')
+    dispatch({ type: 'bestiary/set', id: bid, beast: { id: bid, name, token: { ...rest, name, bars: { ...b, pv: b.pvMax, pm: b.pmMax } } } })
+    toast(`"${name}" guardado no bestiário (barra de inimigos).`)
   }
   const setBar = (k: keyof Bars, v: number) => patch({ bars: { ...t.bars, [k]: Math.round(v) } })
   const facing = t.facing ?? DEFAULT_FACING
@@ -137,6 +147,10 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
             <input type="checkbox" checked={!t.lockFacing} onChange={(e) => patch({ lockFacing: e.target.checked ? undefined : true })} />
             Quem move o token também gira a visão
           </label>
+          <label className="col-span-3 flex items-center gap-2" title="Em mapa escuro, quem tem a luz no cone de visão enxerga a área iluminada até o alcance cheio">
+            <span className="flex-1">Luz que carrega (raio em quadrados; 0 = nenhuma){!c.scene.dark ? '. Vale em mapa escuro.' : ''}</span>
+            <Field numeric value={t.light ?? 0} onCommit={(n) => patch({ light: Math.max(0, Math.min(30, n)) || undefined })} className="field num w-14" aria-label="Luz em quadrados" />
+          </label>
         </fieldset>
       )}
       <Conditions t={t} onChange={(conditions) => patch({ conditions })} />
@@ -183,6 +197,7 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         <button className="btn" onClick={changeImage} title="A imagem do token é só dele: não muda com o retrato da ficha">Trocar imagem do token</button>
         <button className="btn" onClick={toInitiative}>Rolar iniciativa</button>
         <button className="btn" onClick={() => setSession({ viewAs: TOKEN_VIEW + id })} title="O mapa passa a mostrar só o que este token vê">Ver pelos olhos dele</button>
+        <button className="btn" onClick={saveBeast} title="Guarda este token (imagem, PV, visão, luz) para colocar vários de uma vez pela barra de inimigos">Salvar no bestiário</button>
         <button className="btn btn-danger" onClick={() => (dispatch({ type: 'token/remove', id }), onClose())}>Excluir token</button>
       </div>
     </div>

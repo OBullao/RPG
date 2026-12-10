@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { dispatch, intent } from '../core/net'
 import { ALL, canMove } from '../core/reducer'
-import { CONDITIONS, sign, skillBonus, tokenBars } from '../core/rules'
+import { CONDITIONS, sign, skillBonus, tokenBars, uid } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Token } from '../core/types'
-import { mapApi } from './MapView'
+import { mapApi, viewCenter } from './MapView'
 import { Field } from './ui'
 import { useEditCampaign } from './useMap'
 
@@ -15,8 +15,32 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
  * Barra de baixo do Mestre: todos os inimigos do mapa (tokens que nenhum jogador controla).
  * Procurar, selecionar, centralizar, mexer no PV, ver condições, esconder/mostrar e remover.
  */
-export default function EnemyBar({ selected, onSelect }: { selected: Id | null; onSelect: (id: Id | null) => void }) {
+export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }: { selected: Id | null; onSelect: (id: Id | null) => void; group: Id[]; onGroup: (ids: Id[]) => void; gmLayer: boolean }) {
   const c = useEditCampaign()
+  const [beast, setBeast] = useState('')
+  const [qty, setQty] = useState(3)
+  const beasts = Object.values(c.bestiary ?? {}).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  /** Põe N cópias do monstro guardado no meio da tela, lado a lado, numeradas depois das que já existem. */
+  const place = () => {
+    const b = c.bestiary?.[beast]
+    if (!b) return
+    const n = Math.max(1, Math.min(30, Math.round(qty) || 1))
+    const esc = b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const used = Object.values(c.tokens).map((t) => Number(new RegExp(`^${esc} (\\d+)$`).exec(t.name)?.[1] ?? 0))
+    let next = Math.max(0, ...used) + 1
+    const step = b.token.size * c.scene.grid.size * 1.1
+    const cols = Math.ceil(Math.sqrt(n))
+    const mid = viewCenter()
+    const ids: Id[] = []
+    for (let i = 0; i < n; i++) {
+      const id = uid('t_')
+      ids.push(id)
+      const x = Math.round(mid.x + ((i % cols) - (cols - 1) / 2) * step)
+      const y = Math.round(mid.y + (Math.floor(i / cols) - (Math.ceil(n / cols) - 1) / 2) * step)
+      dispatch({ type: 'token/upsert', token: { ...b.token, id, name: `${b.name} ${next++}`, x, y, controlledBy: [], layer: gmLayer ? 'gm' : b.token.layer } })
+    }
+    onGroup(ids)
+  }
   const assets = useSession((s) => s.assets)
   const [open, setOpen] = useState(true)
   const [q, setQ] = useState('')
@@ -37,7 +61,11 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
     if (ch) dispatch({ type: 'char/patch', id: ch.id, patch: { pv } })
     else dispatch({ type: 'token/patch', id: t.id, patch: { bars: { ...t.bars, pv } } })
   }
-  const pick = (t: Token) => {
+  const pick = (t: Token, e?: { shiftKey: boolean }) => {
+    if (e?.shiftKey) {
+      const base = group.length ? group : selected ? [selected] : []
+      return onGroup(base.includes(t.id) ? base.filter((x) => x !== t.id) : [...base, t.id])
+    }
     onSelect(t.id)
     mapApi.current?.focus(t.x, t.y)
   }
@@ -72,6 +100,28 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
           </select>
         </label>
         <span className="flex-1" />
+        {beasts.length > 0 && (
+          <span className="flex items-center gap-1" role="group" aria-label="Bestiário">
+            <select className="field min-h-7 py-0 w-36 text-sm" value={beast} onChange={(e) => setBeast(e.target.value)} aria-label="Monstro do bestiário">
+              <option value="">Bestiário…</option>
+              {beasts.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <input className="field num min-h-7 py-0 w-12 text-center" type="number" min={1} max={30} value={qty} onChange={(e) => setQty(Number(e.target.value))} aria-label="Quantos" />
+            <button className="btn btn-lamp min-h-7 text-sm" disabled={!beast} onClick={place}>Colocar</button>
+            {beast && (
+              <button
+                className="btn min-h-7 px-2 text-sm"
+                onClick={() => confirm(`Tirar "${c.bestiary?.[beast]?.name}" do bestiário? Os tokens no mapa ficam.`) && (dispatch({ type: 'bestiary/set', id: beast }), setBeast(''))}
+                aria-label="Tirar do bestiário"
+                title="Tirar do bestiário"
+              >
+                ×
+              </button>
+            )}
+          </span>
+        )}
         {list.length > 0 && (
           <>
             <button className="btn min-h-7 text-sm" onClick={rollAll} title="Rola 1d20 + Iniciativa da ficha de cada inimigo da lista e põe na ordem">
@@ -101,19 +151,19 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
             return (
               <li
                 key={t.id}
-                className={`frame shrink-0 w-48 p-2 flex flex-col gap-1 ${t.id === selected ? 'lit' : ''} ${t.id === activeId ? 'border-critico' : ''} ${hidden ? 'opacity-70' : ''}`}
+                className={`frame shrink-0 w-48 p-2 flex flex-col gap-1 ${t.id === selected || (group.length > 1 && group.includes(t.id)) ? 'lit' : ''} ${t.id === activeId ? 'border-critico' : ''} ${hidden ? 'opacity-70' : ''}`}
               >
                 <div className="flex items-center gap-2">
                   <button
                     className="w-9 h-9 shrink-0 rounded-full overflow-hidden border-2 flex items-center justify-center bg-abismo"
                     style={{ borderColor: hidden ? '#4a9b8e' : t.color, borderStyle: hidden ? 'dashed' : 'solid' }}
-                    onClick={() => pick(t)}
-                    title="Selecionar e centralizar no mapa"
+                    onClick={(e) => pick(t, e)}
+                    title="Selecionar e centralizar no mapa (Shift + clique: junta vários)"
                     aria-label={`Selecionar ${t.name}`}
                   >
                     {img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="gotica text-sm">{initials(t.name)}</span>}
                   </button>
-                  <button className="flex-1 min-w-0 text-left" onClick={() => pick(t)} title="Selecionar e centralizar no mapa">
+                  <button className="flex-1 min-w-0 text-left" onClick={(e) => pick(t, e)} title="Selecionar e centralizar no mapa (Shift + clique: junta vários)">
                     <span className={`block truncate text-sm font-bold ${down ? 'line-through text-seiva-claro' : ''}`}>{t.name}</span>
                     <span className="block text-[11px] text-cinza">{hidden ? 'oculto dos jogadores' : 'na mesa'}{t.id === activeId ? ', no turno' : ''}</span>
                   </button>

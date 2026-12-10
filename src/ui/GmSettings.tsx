@@ -10,7 +10,7 @@ import { Field, Sigil } from './ui'
 import { useEditCampaign } from './useMap'
 
 /** Gaveta do Mestre: mapa, grade, campanha e jogadores. */
-export default function GmSettings({ onClose }: { onClose: () => void }) {
+export default function GmSettings({ onClose, onCalibrate }: { onClose: () => void; onCalibrate: () => void }) {
   const c = useEditCampaign()
   const online = useSession((s) => s.online)
   const g = c.scene.grid
@@ -76,8 +76,14 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
           </div>
           <label>
             <span className="label">Escala do mapa (1 = tamanho original)</span>
-            <Field numeric value={c.scene.mapScale} onCommit={(v) => v > 0 && dispatch({ type: 'scene/patch', patch: { mapScale: v } })} />
+            <Field numeric value={c.scene.mapScale} onCommit={(v) => v > 0 && dispatch({ type: 'scene/rescale', k: v / c.scene.mapScale })} />
           </label>
+          {c.scene.mapAsset && (
+            <button className="btn" onClick={onCalibrate} title="Você arrasta sobre um quadradinho desenhado no mapa e ele fica do tamanho da grade">
+              Ajustar pela grade do desenho
+            </button>
+          )}
+          <p className="text-xs text-cinza">Paredes, portas, névoa e a posição dos tokens acompanham quando o mapa muda de tamanho.</p>
         </section>
 
         <Sigil variant={0} />

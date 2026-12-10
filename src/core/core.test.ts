@@ -554,3 +554,47 @@ describe('combate e conversa', () => {
     expect(ids(GM)).toEqual(['l1', 'l2', 'l3'])
   })
 })
+
+describe('portas, tochas e tamanho do mapa', () => {
+  it('porta fechada bloqueia a visão; aberta, libera e o que se vê entra no explorado', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 60, range: 15 } }
+    const orc = newToken('Orc', 105 + 70 * 4, 105)
+    for (const t of [me, orc]) c = reduce(c, { type: 'token/upsert', token: t })
+    c = reduce(c, { type: 'door/set', doors: [{ id: 'd1', p: [250, 0, 250, 210] }] })
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeUndefined()
+    expect(viewFor(c, 'p1').doors).toBeUndefined() // jogador não recebe as portas
+    c = reduce(c, { type: 'door/toggle', id: 'd1' })
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
+    expect(c.explored?.p1?.[`${Math.floor(orc.x / 35)},${Math.floor(orc.y / 35)}`]).toBe(1)
+  })
+  it('mapa escuro: o que a tocha ilumina aparece até o alcance cheio, se estiver no cone', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true, dark: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 60, range: 15 } } // 15 m vira 5 m
+    const orc = newToken('Orc', 105 + 70 * 7, 105) // 10,5 m: longe demais no escuro
+    const back = newToken('Rato', 105 - 70 * 4, 105) // atrás dela
+    for (const t of [me, orc, back]) c = reduce(c, { type: 'token/upsert', token: t })
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeUndefined()
+    c = reduce(c, { type: 'token/patch', id: orc.id, patch: { light: 2 } }) // o orc carrega uma tocha
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
+    c = reduce(c, { type: 'token/patch', id: back.id, patch: { light: 2 } })
+    expect(viewFor(c, 'p1').tokens[back.id]).toBeUndefined() // iluminado, mas fora do cone
+  })
+  it('aumentar o mapa leva junto paredes, névoa e posições; tokens e marcadores mantêm o tamanho', () => {
+    let c = newCampaign('x')
+    const t = newToken('Ayla', 100, 50)
+    c = reduce(c, { type: 'token/upsert', token: t })
+    c = reduce(c, { type: 'wall/add', walls: [[0, 0, 100, 0]] })
+    c = reduce(c, { type: 'marker/upsert', marker: { id: 'm_1', kind: 'fogo', shape: 'circle', points: [100, 100, 170, 100] } })
+    c = reduce(c, { type: 'fog/op', op: { mode: 'reveal', kind: 'rect', points: [0, 0, 50, 50] } })
+    c = reduce(c, { type: 'scene/rescale', k: 2, grid: { offsetX: 10 } })
+    expect(c.scene.mapScale).toBe(2)
+    expect(c.scene.grid.offsetX).toBe(10)
+    expect([c.tokens[t.id].x, c.tokens[t.id].y, c.tokens[t.id].size]).toEqual([200, 100, 1])
+    expect(c.walls[0]).toEqual([0, 0, 200, 0])
+    expect(c.markers.m_1.points).toEqual([200, 200, 270, 200])
+    expect(c.fog.ops[0].points).toEqual([0, 0, 100, 100])
+  })
+})

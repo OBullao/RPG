@@ -85,10 +85,10 @@ const without = <T,>(rec: Record<Id, T>, id: Id) => {
 }
 
 export const activeData = (c: Campaign): SceneData => ({
-  id: c.sceneId, name: c.sceneName, scene: c.scene, tokens: c.tokens, markers: c.markers, fog: c.fog, walls: c.walls, explored: c.explored,
+  id: c.sceneId, name: c.sceneName, scene: c.scene, tokens: c.tokens, markers: c.markers, fog: c.fog, walls: c.walls, doors: c.doors, explored: c.explored,
 })
 const putActive = (c: Campaign, d: SceneData): Campaign => ({
-  ...c, sceneId: d.id, sceneName: d.name, scene: d.scene, tokens: d.tokens, markers: d.markers, fog: d.fog, walls: d.walls, explored: d.explored,
+  ...c, sceneId: d.id, sceneName: d.name, scene: d.scene, tokens: d.tokens, markers: d.markers, fog: d.fog, walls: d.walls, doors: d.doors, explored: d.explored,
 })
 
 /** Aplica f ao mapa sid (o ao vivo, se sid vazio). */
@@ -143,6 +143,52 @@ function reduceScene(d: SceneData, a: SceneAction, chars: Record<Id, Character>)
       return { ...d, walls: a.walls }
     case 'explored/reset':
       return { ...d, explored: {} }
+    case 'door/set':
+      return { ...d, doors: a.doors }
+    case 'door/toggle': {
+      const doors = (d.doors ?? []).map((x) => (x.id === a.id ? { ...x, open: !x.open || undefined } : x))
+      const n = { ...d, doors }
+      // abriu: o que os tokens passam a enxergar entra no explorado
+      const explored = explore({ ...n, characters: chars }, Object.values(n.tokens))
+      return explored === n.explored ? n : { ...n, explored }
+    }
+    case 'scene/rescale':
+      return rescale(d, a.k, a.grid)
+  }
+}
+
+const mapValues = <T,>(rec: Record<Id, T>, f: (v: T) => T) => Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, f(v)]))
+
+/**
+ * Mapa k vezes maior (ou menor). O desenho do mapa (paredes, portas, névoa, explorado) cresce junto; tokens e
+ * marcadores andam junto, mas mantêm o tamanho em quadrados, porque a grade não muda.
+ */
+function rescale(d: SceneData, k: number, grid?: SceneData['scene']['grid'] | Partial<SceneData['scene']['grid']>): SceneData {
+  if (!(k > 0) || !Number.isFinite(k)) return d
+  const s = (n: number) => Math.round(n * k)
+  const sp = (p: number[]) => p.map(s)
+  const explored = d.explored && mapValues(d.explored, (cells) => {
+    const out: Record<string, 1> = {}
+    for (const key of Object.keys(cells)) {
+      const [cx, cy] = key.split(',').map(Number)
+      const [x0, y0] = [Math.floor(cx * k), Math.floor(cy * k)]
+      for (let x = x0; x <= Math.max(x0, Math.ceil((cx + 1) * k) - 1); x++)
+        for (let y = y0; y <= Math.max(y0, Math.ceil((cy + 1) * k) - 1); y++) out[`${x},${y}`] = 1
+    }
+    return out
+  })
+  return {
+    ...d,
+    scene: { ...d.scene, mapScale: Math.round(d.scene.mapScale * k * 10000) / 10000, grid: { ...d.scene.grid, ...grid } },
+    tokens: mapValues(d.tokens, (t) => ({ ...t, x: s(t.x), y: s(t.y) })),
+    markers: mapValues(d.markers, (m) => {
+      const [x, y] = [s(m.points[0]), s(m.points[1])]
+      return { ...m, points: [x, y, x + m.points[2] - m.points[0], y + m.points[3] - m.points[1]] }
+    }),
+    walls: d.walls.map(sp),
+    doors: d.doors?.map((x) => ({ ...x, p: sp(x.p) })),
+    fog: { ...d.fog, ops: d.fog.ops.map((o) => ({ ...o, points: sp(o.points), size: o.size && o.size * k })) },
+    explored,
   }
 }
 
@@ -159,7 +205,10 @@ export function reduce(c: Campaign, a: Action): Campaign {
     case 'fog/set':
     case 'wall/add':
     case 'wall/set':
-    case 'explored/reset': {
+    case 'explored/reset':
+    case 'scene/rescale':
+    case 'door/set':
+    case 'door/toggle': {
       const n = withScene(c, a.scene, (d) => reduceScene(d, a, c.characters))
       if (a.type !== 'token/remove' || (a.scene && a.scene !== c.sceneId)) return n
       const entries = n.initiative.entries.map((e) => (e.tokenId === a.id ? { ...e, tokenId: undefined } : e))
@@ -214,6 +263,10 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return { ...c, audio: a.audio }
     case 'gmNotes/set':
       return { ...c, gmNotes: a.text }
+    case 'bestiary/set': {
+      const { [a.id]: _old, ...rest } = c.bestiary ?? {}
+      return { ...c, bestiary: a.beast ? { ...rest, [a.id]: a.beast } : rest }
+    }
     case 'classNotes/set': {
       const cur = c.classNotes?.[a.cls] ?? {}
       return { ...c, classNotes: { ...c.classNotes, [a.cls]: { ...cur, [a.level]: a.text } } }
@@ -256,7 +309,7 @@ const NO_WALLS: number[][] = []
 
 export function viewFor(c: Campaign, pid: Id): Campaign {
   if (pid === GM) return c
-  const { secrets: _secrets, gmNotes: _notes, ...rest } = c
+  const { secrets: _secrets, gmNotes: _notes, bestiary: _beasts, doors: _doors, ...rest } = c
   // Com cone ligado: o jogador enxerga agora o cone + a percepção de 0,5 quadrado dos tokens dele (cortados pelas paredes).
   // O que ele já viu antes fica explorado: o mapa aparece escurecido, mas tokens ali só aparecem dentro da visão atual.
   const vision = !!c.scene.vision

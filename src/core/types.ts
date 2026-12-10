@@ -37,7 +37,14 @@ export type Token = {
   vision?: { angle: number; range: number } // cone de visão: abertura em graus, alcance em metros
   lockFacing?: boolean // só o Mestre gira o cone
   darkvision?: boolean // visão no escuro (vale quando o token não tem ficha ligada)
+  light?: number // luz que carrega (tocha, lampião): raio em quadrados; só faz diferença em mapa escuro
 }
+
+/** Porta: um trecho de parede que o Mestre abre e fecha. p = [x1, y1, x2, y2]. */
+export type Door = { id: Id; p: number[]; open?: boolean }
+
+/** Monstro guardado: o token pronto (imagem, PV, visão…) para pôr vários de uma vez. */
+export type Beast = { id: Id; name: string; token: Omit<Token, 'id' | 'x' | 'y' | 'controlledBy' | 'characterId' | 'conditions' | 'condTurns' | 'facing'> }
 
 export type MarkerKind = 'acido' | 'fogo' | 'gelo' | 'nevoa' | 'armadilha' | 'magia' | 'escuridao' | 'outro'
 export type MarkerShape = 'circle' | 'square' | 'cone' | 'line'
@@ -164,7 +171,7 @@ export type Fog = { enabled: boolean; ops: FogOp[] }
 /** Explorado: células de meio quadrado ("cx,cy") que cada jogador já viu neste mapa. */
 export type Explored = Record<Id, Record<string, 1>>
 
-export type SceneData = { id: Id; name: string; scene: Scene; tokens: Record<Id, Token>; markers: Record<Id, Marker>; fog: Fog; walls: number[][]; explored?: Explored }
+export type SceneData = { id: Id; name: string; scene: Scene; tokens: Record<Id, Token>; markers: Record<Id, Marker>; fog: Fog; walls: number[][]; doors?: Door[]; explored?: Explored }
 
 export type Campaign = {
   v: 1
@@ -179,6 +186,7 @@ export type Campaign = {
   markers: Record<Id, Marker>
   fog: Fog
   walls: number[][]
+  doors?: Door[]
   explored?: Explored
   scenes: Record<Id, SceneData>
   sight?: number[][] // só na versão de um jogador: o que os tokens dele enxergam agora
@@ -192,6 +200,7 @@ export type Campaign = {
   audio: Audio
   gmNotes?: string // só no Mestre
   classNotes?: Record<string, Record<number, string>> // o que cada classe ganha em cada nível, anotado pela mesa
+  bestiary?: Record<Id, Beast> // só no Mestre
 }
 
 /** Ações que mexem num mapa. Sem `scene`, valem para o mapa que o Mestre está editando (ou o ao vivo). */
@@ -208,9 +217,12 @@ export type SceneAction = (
   | { type: 'wall/add'; walls: number[][] }
   | { type: 'wall/set'; walls: number[][] }
   | { type: 'explored/reset' }
+  | { type: 'scene/rescale'; k: number; grid?: Partial<Grid> } // mapa maior/menor: o que está desenhado nele acompanha
+  | { type: 'door/set'; doors: Door[] }
+  | { type: 'door/toggle'; id: Id }
 ) & { scene?: Id }
 
-export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upsert', 'token/patch', 'token/remove', 'marker/upsert', 'marker/remove', 'fog/op', 'fog/set', 'wall/add', 'wall/set', 'explored/reset'])
+export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upsert', 'token/patch', 'token/remove', 'marker/upsert', 'marker/remove', 'fog/op', 'fog/set', 'wall/add', 'wall/set', 'explored/reset', 'scene/rescale', 'door/set', 'door/toggle'])
 
 export type Action =
   | SceneAction
@@ -230,3 +242,4 @@ export type Action =
   | { type: 'audio/set'; audio: Audio }
   | { type: 'gmNotes/set'; text: string }
   | { type: 'classNotes/set'; cls: string; level: number; text: string }
+  | { type: 'bestiary/set'; id: Id; beast?: Beast }

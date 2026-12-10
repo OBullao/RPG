@@ -1,6 +1,6 @@
 // Cone de visão: o que um token enxerga agora, cortado pelas paredes que o Mestre desenhou.
 import { inPoly } from './fog'
-import type { Campaign, Character, Explored, Grid, Id, Token } from './types'
+import type { Campaign, Character, Door, Explored, Grid, Id, Token } from './types'
 
 export const DEFAULT_VISION = { angle: 120, range: 18 } // graus, metros
 export const DEFAULT_FACING = -90 // para cima
@@ -70,23 +70,88 @@ export function visionPolygon(x: number, y: number, facing: number, fov: number,
   return pts
 }
 
-type VisionCtx = Pick<Campaign, 'scene' | 'walls' | 'characters'>
+type VisionCtx = Pick<Campaign, 'scene' | 'walls' | 'characters'> & { doors?: Door[]; tokens?: Record<Id, Token> }
+
+/** O que bloqueia a visão: paredes e portas fechadas (mesma lista enquanto nada muda, para aproveitar o cálculo guardado). */
+const blockMemo = new WeakMap<number[][], { doors?: Door[]; out: number[][] }>()
+export function blockers(c: { walls: number[][]; doors?: Door[] }): number[][] {
+  if (!c.doors?.length) return c.walls
+  const m = blockMemo.get(c.walls)
+  if (m && m.doors === c.doors) return m.out
+  const out = [...c.walls, ...c.doors.filter((d) => !d.open).map((d) => d.p)]
+  blockMemo.set(c.walls, { doors: c.doors, out })
+  return out
+}
+
+const baseRange = (c: Pick<VisionCtx, 'characters'>, t: Token) => {
+  const ch = t.characterId ? c.characters[t.characterId] : undefined
+  return { m: (ch ? ch.visionRange : t.vision?.range) ?? DEFAULT_VISION.range, dark: !!(ch ? ch.darkvision : t.darkvision) }
+}
 
 /**
  * Alcance efetivo em metros. Token ligado a uma ficha usa o alcance e a visão no escuro da ficha;
  * sem ficha, os do próprio token. Em mapa escuro, quem não tem visão no escuro enxerga 1/3.
  */
 export function visionRange(c: Omit<VisionCtx, 'walls'>, t: Token): number {
-  const ch = t.characterId ? c.characters[t.characterId] : undefined
-  const base = (ch ? ch.visionRange : t.vision?.range) ?? DEFAULT_VISION.range
-  const dark = ch ? ch.darkvision : t.darkvision
-  return c.scene.dark && !dark ? base / 3 : base
+  const b = baseRange(c, t)
+  return c.scene.dark && !b.dark ? b.m / 3 : b.m
 }
 
 /** Polígono do que o token enxerga agora no mapa (cone cortado pelas paredes). */
 export function tokenVision(c: VisionCtx, t: Token): number[] {
   const g = c.scene.grid
-  return visionPolygon(t.x, t.y, t.facing ?? DEFAULT_FACING, (t.vision ?? DEFAULT_VISION).angle, (visionRange(c, t) / g.meters) * g.size, c.walls)
+  return visionPolygon(t.x, t.y, t.facing ?? DEFAULT_FACING, (t.vision ?? DEFAULT_VISION).angle, (visionRange(c, t) / g.meters) * g.size, blockers(c))
+}
+
+const litCache = new WeakMap<number[][], Map<string, number[][]>>()
+/**
+ * Mapa escuro: dentro do cone de alcance cheio, o trecho iluminado por uma luz vira visível.
+ * Raio a raio (de 2 em 2 graus), acha onde o raio entra e sai da área da luz e costura em faixas.
+ */
+function litStrips(x: number, y: number, facing: number, fov: number, range: number, lx: number, ly: number, lr: number, walls: number[][], step: number): number[][] {
+  const key = `${x}|${y}|${facing}|${fov}|${range}|${lx}|${ly}|${lr}`
+  let memo = litCache.get(walls)
+  if (!memo) litCache.set(walls, (memo = new Map()))
+  const hit = memo.get(key)
+  if (hit) return hit
+  const area = visionPolygon(lx, ly, 0, 360, lr, walls)
+  const near = walls.filter((w) => segDist(x, y, w) <= range)
+  const full = fov >= 359
+  const start = full ? 0 : (facing - fov / 2) * RAD
+  const span = full ? TAU : Math.max(1, fov) * RAD
+  const rays = Math.ceil(span / (2 * RAD))
+  const out: number[][] = []
+  let outer: number[] = [], inner: number[] = []
+  const close = () => {
+    if (outer.length >= 4) {
+      const back: number[] = []
+      for (let i = inner.length - 2; i >= 0; i -= 2) back.push(inner[i], inner[i + 1])
+      out.push([...outer, ...back])
+    }
+    outer = []
+    inner = []
+  }
+  for (let i = 0; i <= rays; i++) {
+    const a = start + (span * i) / rays
+    const [dx, dy] = [Math.cos(a), Math.sin(a)]
+    const end = cast(x, y, dx, dy, range, near)
+    let t0 = -1, t1 = -1
+    for (let t = 0; t <= end; t += step) {
+      if (inPoly(area, x + dx * t, y + dy * t)) {
+        if (t0 < 0) t0 = t
+        t1 = Math.min(end, t + step)
+      } else if (t0 >= 0) break
+    }
+    if (t0 < 0) close()
+    else {
+      outer.push(Math.round(x + dx * t1), Math.round(y + dy * t1))
+      inner.push(Math.round(x + dx * t0), Math.round(y + dy * t0))
+    }
+  }
+  close()
+  if (memo.size > 500) memo.clear()
+  memo.set(key, out)
+  return out
 }
 
 export const pointSeen = (polys: number[][], x: number, y: number) => polys.some((p) => p.length >= 6 && inPoly(p, x, y))
@@ -102,7 +167,21 @@ export const perceptionRadius = (t: Token, g: Grid) => (t.size * g.size) / 2 + g
 
 /** Tudo o que o token enxerga agora: o cone mais a percepção em volta, ambos cortados pelas paredes. */
 export function sightOf(c: VisionCtx, t: Token): number[][] {
-  return [tokenVision(c, t), visionPolygon(t.x, t.y, 0, 360, perceptionRadius(t, c.scene.grid), c.walls)]
+  const walls = blockers(c)
+  const g = c.scene.grid
+  const base = [tokenVision(c, t), visionPolygon(t.x, t.y, 0, 360, perceptionRadius(t, g), walls)]
+  const b = baseRange(c, t)
+  if (!c.scene.dark || b.dark || !c.tokens) return base
+  // mapa escuro: o que está iluminado (tocha, lampião) aparece até o alcance cheio do cone
+  const lights = Object.values(c.tokens).filter((l) => (l.light ?? 0) > 0)
+  if (!lights.length) return base
+  const range = (b.m / g.meters) * g.size
+  const facing = t.facing ?? DEFAULT_FACING
+  const fov = (t.vision ?? DEFAULT_VISION).angle
+  const lit = lights
+    .filter((l) => Math.hypot(l.x - t.x, l.y - t.y) <= range + l.light! * g.size)
+    .flatMap((l) => litStrips(t.x, t.y, facing, fov, range, l.x, l.y, l.light! * g.size, walls, g.size / 4))
+  return [...base, ...lit]
 }
 
 /** Lado da célula da memória de exploração: meio quadrado. */

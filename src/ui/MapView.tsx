@@ -5,7 +5,7 @@ import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../cor
 import { dispatch, sendEvent } from '../core/net'
 import { ALL, GM, TOKEN_VIEW, VIEWER, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
-import { onEvent, setSession, useSession } from '../core/store'
+import { onEvent, setSession, toast, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
 import { useMapCampaign } from './useMap'
@@ -13,8 +13,8 @@ import { DEFAULT_FACING, exploreCell, sightOf } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark' | 'wall'
-export type WallSettings = { mode: 'draw' | 'erase' }
+export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark' | 'wall' | 'calib'
+export type WallSettings = { mode: 'draw' | 'erase' | 'door' }
 export type FogSettings = { mode: 'reveal' | 'hide'; kind: 'brush' | 'rect' | 'poly'; cells: number }
 export type MarkSettings = { kind: MarkerKind; shape: MarkerShape }
 export type View = { x: number; y: number; scale: number; w: number; h: number }
@@ -50,9 +50,14 @@ type Props = {
   selected: Id | null
   onSelect: (id: Id | null) => void
   shareRuler: boolean
+  group: Id[] // vários tokens selecionados (Mestre: Shift + arrastar ou Shift + clique)
+  onGroup: (ids: Id[]) => void
+  onToolDone: () => void // ferramenta de uma vez só (ajustar pela grade) terminou
 }
 
-export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSelect, shareRuler }: Props) {
+const DOOR = '#c08a4a'
+
+export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSelect, shareRuler, group, onGroup, onToolDone }: Props) {
   const c = useMapCampaign()
   const me = useSession((s) => s.me)
   const viewAs = useSession((s) => s.viewAs)
@@ -149,6 +154,8 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         setDraft(null)
         setMarkDraft(null)
         setWallDraft(null)
+        setBox(null)
+        setDoorDraft(null)
       }
     }
     window.addEventListener('keydown', k)
@@ -163,6 +170,8 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const [draft, setDraft] = useState<FogOp | null>(null)
   const [markDraft, setMarkDraft] = useState<Marker | null>(null)
   const [wallDraft, setWallDraft] = useState<number[] | null>(null)
+  const [doorDraft, setDoorDraft] = useState<number[] | null>(null)
+  const [box, setBox] = useState<number[] | null>(null) // retângulo: seleção de vários tokens ou quadradinho para ajustar o mapa
   const [rot, setRot] = useState<{ id: Id; facing: number } | null>(null)
   const [hover, setHover] = useState<Id | null>(null)
   const down = useRef<{ x: number; y: number } | null>(null)
@@ -174,7 +183,9 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
     setDraft(null)
     setMarkDraft(null)
     setWallDraft(null)
-  }, [tool])
+    setDoorDraft(null)
+    setBox(null)
+  }, [tool, wall.mode])
 
   // parede livre em qualquer ponto e ângulo; só gruda na ponta de outra parede, para fechar contornos
   const snapWall = (x: number, y: number): [number, number] => {
@@ -183,9 +194,9 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       for (const [ex, ey] of [[w[0], w[1]], [w[2], w[3]]]) if (Math.hypot(ex - x, ey - y) < near) return [ex, ey]
     return [Math.round(x), Math.round(y)]
   }
-  const wallNear = (x: number, y: number) => {
+  const wallNear = (x: number, y: number, list = c.walls) => {
     let best = -1, bd = 10 / view.scale
-    c.walls.forEach(([x1, y1, x2, y2], i) => {
+    list.forEach(([x1, y1, x2, y2], i) => {
       const dx = x2 - x1, dy = y2 - y1
       const len = dx * dx + dy * dy
       const t = len ? clamp(((x - x1) * dx + (y - y1) * dy) / len, 0, 1) : 0
@@ -222,11 +233,28 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
     const p = rel()
     if (('altKey' in e.evt && e.evt.altKey) || tool === 'ping') return void ping(p.x, p.y)
     if (readOnly && tool !== 'ruler') return void (e.target === stage.current && onSelect(null))
+    if (tool === 'calib' && isGm) {
+      drawing.current = true
+      return void setBox([p.x, p.y, p.x, p.y])
+    }
+    if (tool === 'select' && isGm && e.target === stage.current && 'shiftKey' in e.evt && e.evt.shiftKey) {
+      drawing.current = true
+      return void setBox([p.x, p.y, p.x, p.y])
+    }
     if (tool === 'wall' && isGm) {
+      const doors = c.doors ?? []
       if (wall.mode === 'erase') {
+        const d = wallNear(p.x, p.y, doors.map((x) => x.p))
+        if (d >= 0) return void dispatch({ type: 'door/set', doors: doors.filter((_, j) => j !== d) })
         const i = wallNear(p.x, p.y)
         if (i >= 0) dispatch({ type: 'wall/set', walls: c.walls.filter((_, j) => j !== i) })
         return
+      }
+      if (wall.mode === 'door') {
+        const [x, y] = snapWall(p.x, p.y)
+        if (!doorDraft) return void setDoorDraft([x, y, x, y])
+        if (Math.hypot(x - doorDraft[0], y - doorDraft[1]) > 2) dispatch({ type: 'door/set', doors: [...doors, { id: uid('d_'), p: [doorDraft[0], doorDraft[1], x, y] }] })
+        return void setDoorDraft(null)
       }
       const [x, y] = snapWall(p.x, p.y)
       if (wallDraft && Math.hypot(x - wallDraft[0], y - wallDraft[1]) > 2) dispatch({ type: 'wall/add', walls: [[wallDraft[0], wallDraft[1], x, y]] })
@@ -256,7 +284,10 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         id: uid('m_'), kind: mark.kind, shape: mark.shape, points: [p.x, p.y, p.x, p.y],
         owner: isGm ? undefined : me, layer: isGm && (gmLayer || mark.kind === 'armadilha') ? 'gm' : undefined,
       })
-    } else if (tool === 'select' && e.target === stage.current) onSelect(null)
+    } else if (tool === 'select' && e.target === stage.current) {
+      onSelect(null)
+      if (group.length) onGroup([])
+    }
   }
 
   const onMove = () => {
@@ -268,6 +299,11 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       const [x, y] = snapWall(p.x, p.y)
       setWallDraft((w) => w && [w[0], w[1], x, y])
     }
+    if (doorDraft) {
+      const [x, y] = snapWall(p.x, p.y)
+      setDoorDraft((d) => d && [d[0], d[1], x, y])
+    }
+    if (box && drawing.current) setBox((b) => b && [b[0], b[1], p.x, p.y])
     if (markDraft && drawing.current) setMarkDraft((m) => m && { ...m, points: [m.points[0], m.points[1], p.x, p.y] })
     if (!draft) return
     if (draft.kind === 'brush' && drawing.current) setDraft((d) => d && { ...d, points: [...d.points, p.x, p.y] })
@@ -284,6 +320,16 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       else if (!moved) setRuler({ ...ruler, points: [...ruler.points, p.x, p.y] }) // clicou: novo ponto do caminho
     }
     down.current = null
+    if (box && drawing.current) {
+      const [x0, x1] = [Math.min(box[0], box[2]), Math.max(box[0], box[2])]
+      const [y0, y1] = [Math.min(box[1], box[3]), Math.max(box[1], box[3])]
+      if (tool === 'calib') calibrate(x0, y0, x1 - x0, y1 - y0)
+      else {
+        const inside = Object.values(c.tokens).filter((t) => t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1).map((t) => t.id)
+        onGroup([...new Set([...group, ...(selected ? [selected] : []), ...inside])])
+      }
+      setBox(null)
+    }
     if (draft && drawing.current) {
       commitFog(draft)
       setDraft(null)
@@ -298,6 +344,16 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       setMarkDraft(null)
     }
     drawing.current = false
+  }
+
+  /** O retângulo que o Mestre arrastou é um quadradinho do desenho: o mapa muda de tamanho até ele ficar do tamanho da grade. */
+  const calibrate = (x: number, y: number, w: number, h: number) => {
+    if (w * view.scale < 6 || h * view.scale < 6) return toast('Arraste de um canto ao canto oposto de um quadradinho do desenho.')
+    const k = g.size / ((w + h) / 2)
+    const off = (n: number) => Math.round((((n * k) % g.size) + g.size) % g.size)
+    dispatch({ type: 'scene/rescale', k, grid: g.type === 'square' ? { offsetX: off(x), offsetY: off(y) } : undefined })
+    toast(`Mapa ajustado à grade (${Math.round(c.scene.mapScale * k * 100)}% do tamanho original).`)
+    onToolDone()
   }
 
   const onDbl = () => {
@@ -342,6 +398,14 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   // ---------- arrastar tokens ----------
   const [drag, setDrag] = useState<{ id: Id; x: number; y: number; done?: boolean } | null>(null)
   const lastSend = useRef(0)
+  const dragFrom = useRef<{ id: Id; x: number; y: number } | null>(null) // onde o token arrastado estava (o grupo anda junto)
+  const inGroup = (id: Id) => group.length > 1 && group.includes(id)
+  const posOf = (t: Token) => {
+    if (drag?.id === t.id) return drag
+    const f = dragFrom.current
+    if (drag && f && inGroup(drag.id) && inGroup(t.id)) return { x: t.x + drag.x - f.x, y: t.y + drag.y - f.y }
+    return t
+  }
   useEffect(() => {
     if (!drag?.done) return
     const t = c.tokens[drag.id]
@@ -354,7 +418,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const tokens = Object.values(c.tokens).sort((a, b) => (a.id === selected ? 1 : b.id === selected ? -1 : b.size - a.size))
   const markers = Object.values(c.markers)
   const fogFill = isGm ? '#0b1917' : '#08090a'
-  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair', wall: wall.mode === 'erase' ? 'not-allowed' : 'crosshair' }[tool]
+  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair', wall: wall.mode === 'erase' ? 'not-allowed' : 'crosshair', calib: 'crosshair' }[tool]
   const vision = !!c.scene.vision
   const facingOf = (t: Token) => (rot?.id === t.id ? rot.facing : t.facing ?? DEFAULT_FACING)
   // cones que o Mestre vê: dos tokens de jogadores e do selecionado (calculados aqui, com a posição ao vivo do arrasto)
@@ -362,8 +426,8 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
     ? tokens
         .filter((t) => t.id === selected || canMove(c, ALL, t))
         .map((t) => {
-          const pos = drag?.id === t.id ? drag : t
-          const [cone, around] = sightOf(c, { ...t, x: pos.x, y: pos.y, facing: facingOf(t) })
+          const pos = posOf(t)
+          const [cone, ...around] = sightOf(c, { ...t, x: pos.x, y: pos.y, facing: facingOf(t) })
           return { id: t.id, poly: cone, around }
         })
     : []
@@ -388,7 +452,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
             cancelLong()
             const ev = e.evt as MouseEvent | undefined
             const middle = !!ev && 'buttons' in ev && (ev.buttons & 4) !== 0
-            if (tool !== 'select' && !space.current && !middle) stage.current!.stopDrag()
+            if ((tool !== 'select' && !space.current && !middle) || box) stage.current!.stopDrag()
           }}
           onDragMove={(e) => e.target === stage.current && setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }))}
           onDragEnd={(e) => e.target === stage.current && setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }))}
@@ -458,8 +522,28 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           </Layer>
 
           <Layer>
+            {/* luz que os tokens carregam: brilho quente em volta (mapa escuro) */}
+            {c.scene.dark &&
+              tokens
+                .filter((t) => (t.light ?? 0) > 0)
+                .map((t) => {
+                  const pos = posOf(t)
+                  const r = t.light! * g.size
+                  return (
+                    <Circle
+                      key={'luz' + t.id}
+                      x={pos.x}
+                      y={pos.y}
+                      radius={r}
+                      listening={false}
+                      fillRadialGradientStartRadius={0}
+                      fillRadialGradientEndRadius={r}
+                      fillRadialGradientColorStops={[0, 'rgba(229,169,76,0.32)', 0.6, 'rgba(229,169,76,0.12)', 1, 'rgba(229,169,76,0)']}
+                    />
+                  )
+                })}
             {tokens.map((t) => {
-              const pos = drag?.id === t.id ? drag : t
+              const pos = posOf(t)
               const movable = !readOnly && tool === 'select' && canMove(c, who, t)
               return (
                 <TokenNode
@@ -474,13 +558,23 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   showBars={t.showBars || canMove(c, who, t)}
                   facing={vision ? facingOf(t) : undefined}
                   onHover={(on) => setHover(on ? t.id : null)}
-                  selected={t.id === selected}
+                  selected={t.id === selected || inGroup(t.id)}
                   active={t.id === activeTokenId}
                   draggable={movable}
-                  onDown={() => tool === 'select' && onSelect(t.id)}
+                  onDown={(e) => {
+                    if (tool !== 'select') return
+                    if (isGm && !readOnly && 'shiftKey' in e.evt && e.evt.shiftKey) {
+                      // Shift + clique: entra ou sai do grupo (o selecionado entra junto)
+                      const base = group.length ? group : selected ? [selected] : []
+                      return onGroup(base.includes(t.id) ? base.filter((x) => x !== t.id) : [...base, t.id])
+                    }
+                    if (!inGroup(t.id) && group.length) onGroup([])
+                    onSelect(t.id)
+                  }}
                   onOpen={() => t.characterId && setSession({ charId: t.characterId })}
                   onDragMove={(x, y) => {
                     cancelLong()
+                    if (dragFrom.current?.id !== t.id) dragFrom.current = { id: t.id, x: t.x, y: t.y }
                     setDrag({ id: t.id, x, y })
                     if (Date.now() - lastSend.current > 60) {
                       lastSend.current = Date.now()
@@ -489,6 +583,13 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   }}
                   onDragEnd={(x0, y0) => {
                     const [x, y] = [Math.round(x0), Math.round(y0)] // movimento livre
+                    const f = dragFrom.current
+                    if (f?.id === t.id && inGroup(t.id))
+                      for (const id of group) {
+                        const o = c.tokens[id]
+                        if (o && id !== t.id) dispatch({ type: 'token/patch', id, patch: { x: Math.round(o.x + x - f.x), y: Math.round(o.y + y - f.y) } })
+                      }
+                    dragFrom.current = null
                     setDrag({ id: t.id, x, y, done: true })
                     dispatch({ type: 'token/patch', id: t.id, patch: { x, y } })
                   }}
@@ -512,7 +613,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
             {draft && <FogShape op={draft} fill={fogFill} />}
             {/* já explorado: o mapa volta a aparecer (escurecido pela camada de baixo) */}
             {!isGm && vision && <ExploredMask cells={c.explored?.[who]} cell={exploreCell(g)} />}
-            {(isGm ? gmCones.flatMap((k) => [k.poly, k.around]) : c.sight ?? []).map((p, i) => (
+            {(isGm ? gmCones.flatMap((k) => [k.poly, ...k.around]) : c.sight ?? []).map((p, i) => (
               <Line key={`v${i}`} points={p} closed fill="#000" globalCompositeOperation="destination-out" />
             ))}
             {/* o próprio token sempre aparece para quem o controla */}
@@ -525,8 +626,48 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                 })}
           </Layer>
 
-          {(handle || (isGm && (tool === 'wall' || (tool === 'select' && mapImg)))) && (
+          {(handle || (isGm && !readOnly && (tool === 'wall' || tool === 'calib' || (tool === 'select' && (mapImg || box || c.doors?.length))))) && (
             <Layer>
+              {box && (
+                <Rect
+                  x={Math.min(box[0], box[2])}
+                  y={Math.min(box[1], box[3])}
+                  width={Math.abs(box[2] - box[0])}
+                  height={Math.abs(box[3] - box[1])}
+                  stroke={tool === 'calib' ? LAMP : GM_LAYER}
+                  strokeWidth={2}
+                  dash={[6, 4]}
+                  strokeScaleEnabled={false}
+                  fill={tool === 'calib' ? 'rgba(229,169,76,0.12)' : 'rgba(74,155,142,0.12)'}
+                  listening={false}
+                />
+              )}
+              {isGm && tool === 'select' &&
+                (c.doors ?? []).map((d) => {
+                  const [mx, my] = [(d.p[0] + d.p[2]) / 2, (d.p[1] + d.p[3]) / 2]
+                  const s = 16 / view.scale
+                  return (
+                    <Group key={d.id}>
+                      <Line points={d.p} stroke={DOOR} strokeWidth={2} dash={d.open ? [5, 5] : undefined} opacity={0.8} strokeScaleEnabled={false} listening={false} />
+                      <Rect
+                        x={mx - s / 2}
+                        y={my - s / 2}
+                        width={s}
+                        height={s}
+                        cornerRadius={2 / view.scale}
+                        fill={d.open ? '#0e1012' : DOOR}
+                        stroke={DOOR}
+                        strokeWidth={2}
+                        strokeScaleEnabled={false}
+                        hitStrokeWidth={10}
+                        onMouseEnter={(e) => (e.target.getStage()!.container().style.cursor = 'pointer')}
+                        onMouseLeave={(e) => (e.target.getStage()!.container().style.cursor = '')}
+                        onClick={() => dispatch({ type: 'door/toggle', id: d.id })}
+                        onTap={() => dispatch({ type: 'door/toggle', id: d.id })}
+                      />
+                    </Group>
+                  )
+                })}
               {isGm && mapImg && tool === 'select' && (
                 <MapResize
                   imgW={mapImg.width}
@@ -534,7 +675,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   scale={view.scale}
                   onChange={(k, done) => {
                     setMapDrag(done ? null : k)
-                    if (done && k !== c.scene.mapScale) dispatch({ type: 'scene/patch', patch: { mapScale: k } })
+                    if (done && k !== c.scene.mapScale) dispatch({ type: 'scene/rescale', k: k / c.scene.mapScale })
                   }}
                 />
               )}
@@ -549,6 +690,13 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                     </Group>
                   ))}
                   {wallDraft && <Line points={wallDraft} stroke={GM_LAYER} strokeWidth={2} dash={[8, 5]} strokeScaleEnabled={false} listening={false} />}
+                  {(c.doors ?? []).map((d) => (
+                    <Group key={d.id} listening={false}>
+                      <Line points={d.p} stroke="#0e1012" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" />
+                      <Line points={d.p} stroke={wall.mode === 'erase' ? '#d0584f' : DOOR} strokeWidth={4} dash={d.open ? [6, 5] : undefined} strokeScaleEnabled={false} lineCap="round" />
+                    </Group>
+                  ))}
+                  {doorDraft && <Line points={doorDraft} stroke={DOOR} strokeWidth={4} dash={[8, 5]} strokeScaleEnabled={false} listening={false} />}
                 </>
               )}
               {handle && (
@@ -798,7 +946,7 @@ type TokenProps = {
   selected: boolean
   active: boolean
   draggable: boolean
-  onDown: () => void
+  onDown: (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void
   onOpen: () => void
   onDragMove: (x: number, y: number) => void
   onDragEnd: (x: number, y: number) => void
