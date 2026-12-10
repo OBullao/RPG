@@ -98,6 +98,14 @@ function ScenesPanel({ onDone }: { onDone: () => void }) {
                   {editing && !live && <span className="text-lodo-claro">Aberto para preparar</span>}
                   {!editing && <button className="btn min-h-6 px-2" onClick={() => open(d.id)}>{live ? 'Voltar a este' : 'Preparar'}</button>}
                   {!live && <button className="btn btn-lamp min-h-6 px-2" onClick={() => show(d.id)}>Mostrar aos jogadores</button>}
+                  <button
+                    className="btn min-h-6 px-2"
+                    aria-pressed={!!d.scene.dark}
+                    onClick={() => dispatch({ type: 'scene/patch', scene: d.id, patch: d.scene.dark ? { dark: false } : { dark: true, vision: true } })}
+                    title="Alterna este mapa entre iluminado e escuro"
+                  >
+                    {d.scene.dark ? '☾ Escuro' : '☀ Iluminado'}
+                  </button>
                   <button className="btn min-h-6 px-2" onClick={() => duplicate(d)}>Duplicar</button>
                   {!live && (
                     <button className="btn btn-danger min-h-6 px-2" onClick={() => confirm(`Excluir o mapa “${d.name}”? Isso não tem volta.`) && (edit === d.id && setSession({ editScene: undefined }), dispatch({ type: 'scenes/remove', id: d.id }))}>

@@ -401,8 +401,8 @@ describe('cone que dissolve a névoa', () => {
     expect(sees(behind.id)).toBe(false) // revelado: o mapa aparece, o token não
     expect(viewFor(c, 'p1').markers[marker.id]).toBeDefined() // marcador de chão é cenário
     c = reduce(c, { type: 'scene/patch', patch: { dark: true } })
-    expect(visionRange(c, c.tokens[me.id])).toBe(5)
-    expect(sees(ahead.id)).toBe(false) // 5 quadrados = 7,5 m > 5 m
+    expect(visionRange(c, c.tokens[me.id])).toBe(3) // 20% de 15 m
+    expect(sees(ahead.id)).toBe(false) // 5 quadrados = 7,5 m > 3 m
     c = reduce(c, { type: 'token/patch', id: me.id, patch: { darkvision: true } })
     expect(sees(ahead.id)).toBe(true)
   })
@@ -441,7 +441,7 @@ describe('cone que dissolve a névoa', () => {
     c = reduce(c, { type: 'char/upsert', char: ch })
     c = reduce(c, { type: 'scene/patch', patch: { dark: true } })
     const t = { ...newToken('Ayla', 0, 0), characterId: ch.id, vision: { angle: 90, range: 99 } }
-    expect(visionRange(c, t)).toBe(10) // 30 m vira 10 m
+    expect(visionRange(c, t)).toBe(6) // 30 m vira 6 m (20%)
     c = reduce(c, { type: 'char/patch', id: ch.id, patch: { darkvision: true } })
     expect(visionRange(c, t)).toBe(30)
   })
@@ -577,9 +577,9 @@ describe('portas, tochas e tamanho do mapa', () => {
     const back = newToken('Rato', 105 - 70 * 4, 105) // atrás dela
     for (const t of [me, orc, back]) c = reduce(c, { type: 'token/upsert', token: t })
     expect(viewFor(c, 'p1').tokens[orc.id]).toBeUndefined()
-    c = reduce(c, { type: 'token/patch', id: orc.id, patch: { light: 2 } }) // o orc carrega uma tocha
+    c = reduce(c, { type: 'token/patch', id: orc.id, patch: { torch: true, torchRange: 3 } }) // o orc carrega uma tocha
     expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
-    c = reduce(c, { type: 'token/patch', id: back.id, patch: { light: 2 } })
+    c = reduce(c, { type: 'token/patch', id: back.id, patch: { torch: true, torchRange: 3 } })
     expect(viewFor(c, 'p1').tokens[back.id]).toBeUndefined() // iluminado, mas fora do cone
   })
   it('aumentar o mapa leva junto paredes, névoa e posições; tokens e marcadores mantêm o tamanho', () => {
@@ -617,5 +617,38 @@ describe('mapa escondido de verdade', () => {
     v = viewFor(c, 'p1')
     expect(v.scene.tiles?.ids[3]).toBe('a_t3')
     expect(viewFor(c, 'p2').scene.tiles?.ids[3]).toBe('') // outro jogador não
+  })
+})
+
+describe('escuridão de 80% e tocha', () => {
+  it('sem visão no escuro sobra 20%; com tocha enxerga até onde ela ilumina; visão no escuro ignora', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true, dark: true } })
+    const ch = { ...newCharacter('Ayla', 'p1'), visionRange: 18 }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    const t = { ...newToken('Ayla', 0, 0), characterId: ch.id }
+    expect(visionRange(c, t)).toBeCloseTo(3.6)
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { torch: true } }) // tocha padrão: 9 m
+    expect(visionRange(c, t)).toBe(9)
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { torchRange: 30 } })
+    expect(visionRange(c, t)).toBe(18) // não passa do alcance normal
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { darkvision: true, torch: false } })
+    expect(visionRange(c, t)).toBe(18)
+    c = reduce(c, { type: 'scene/patch', patch: { dark: false } })
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { darkvision: false } })
+    expect(visionRange(c, t)).toBe(18) // iluminado: alcance cheio
+  })
+  it('jogador acende a tocha da própria ficha travada e do próprio token; tocha antiga em quadrados vira metros', () => {
+    let c = newCampaign('x')
+    const ch = { ...newCharacter('Ayla', 'p1'), locked: true }
+    const tok = { ...newToken('Lanterna', 0, 0), controlledBy: ['p1'] }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    c = reduce(c, { type: 'token/upsert', token: tok })
+    expect(allowed(c, 'p1', { type: 'char/patch', id: ch.id, patch: { torch: true } })).toBe(true)
+    expect(allowed(c, 'p1', { type: 'char/patch', id: ch.id, patch: { torchRange: 99 } })).toBe(false)
+    expect(allowed(c, 'p1', { type: 'token/patch', id: tok.id, patch: { torch: true } })).toBe(true)
+    const old = { ...c, tokens: { [tok.id]: { ...tok, light: 4 } as typeof tok } }
+    const m = migrate(old)
+    expect([m.tokens[tok.id].torch, m.tokens[tok.id].torchRange]).toEqual([true, 6])
   })
 })

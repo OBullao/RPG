@@ -8,7 +8,7 @@ import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil, TextArea } from './ui'
 import { useEditCampaign } from './useMap'
-import { DEFAULT_VISION } from '../core/vision'
+import { DARK_LEFT, DEFAULT_TORCH, DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 
 export default function Sheet() {
@@ -506,6 +506,7 @@ function ArmorBlock({ ch, can, patch }: TabProps) {
 function VisionBlock({ ch, can, patch }: TabProps) {
   const scene = useEditCampaign().scene
   const range = ch.visionRange ?? DEFAULT_VISION.range
+  const torchM = ch.torchRange ?? DEFAULT_TORCH
   const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
   return (
     <div>
@@ -537,9 +538,34 @@ function VisionBlock({ ch, can, patch }: TabProps) {
         {scene.dark
           ? ch.darkvision
             ? `Mapa escuro: com visão no escuro, enxerga os ${fmt(range)} inteiros.`
-            : `Mapa escuro: sem visão no escuro, enxerga só ${fmt(range / 3)} (1/3).`
-          : 'Em mapa escuro, sem visão no escuro, o alcance cai para 1/3.'}
+            : ch.torch
+              ? `Mapa escuro: com a tocha, enxerga ${fmt(Math.max(range * DARK_LEFT, Math.min(range, torchM)))}.`
+              : `Mapa escuro: sem visão no escuro, enxerga só ${fmt(range * DARK_LEFT)} (20%).`
+          : 'Em mapa escuro, sem visão no escuro, sobra só 20% do alcance; a tocha ilumina até o alcance dela.'}
       </p>
+      <div className="grid grid-cols-2 gap-3 mt-2">
+        <fieldset>
+          <legend className="label">Segurando tocha</legend>
+          <div className="flex gap-1 mt-1" role="radiogroup">
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                role="radio"
+                aria-checked={!!ch.torch === v}
+                disabled={!can('torch')}
+                className={`btn min-h-8 flex-1 ${!!ch.torch === v ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
+                onClick={() => patch({ torch: v })}
+              >
+                {v ? 'Sim' : 'Não'}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label>
+          <span className="label">Alcance da tocha (m)</span>
+          <Field numeric value={torchM} onCommit={(v) => patch({ torchRange: Math.max(0, v) })} disabled={!can('torchRange')} className="paper-field num text-2xl font-bold" />
+        </label>
+      </div>
     </div>
   )
 }

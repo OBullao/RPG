@@ -3,7 +3,7 @@
 import { fogged } from './fog'
 import { CONDITIONS, MARKERS, tokenBars, uid, withAuto } from './rules'
 import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
-import { cellKey, explore, exploreCell, pointSeen, seenBy, sightOf } from './vision'
+import { cellKey, explore, exploreCell, pointSeen, seenBy, sightOf, torchOf } from './vision'
 
 export const GM = 'gm'
 /** "Todos os jogadores": usado pelo Mestre para ver o que a mesa inteira enxerga. Nunca vem da rede. */
@@ -11,7 +11,7 @@ export const ALL = '*'
 const LOG_MAX = 400 // passou disso, corta para os 300 mais novos (de uma vez, para o diff não reenviar tudo a cada mensagem)
 
 /** O que o jogador pode mudar numa ficha travada. */
-export const FREE_KEYS: (keyof Character)[] = ['pv', 'pvTemp', 'pm', 'pmTemp', 'items', 'money', 'notes']
+export const FREE_KEYS: (keyof Character)[] = ['pv', 'pvTemp', 'pm', 'pmTemp', 'items', 'money', 'notes', 'torch']
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const onlyKeys = (o: object, keys: string[]) => Object.keys(o).every((k) => keys.includes(k))
@@ -44,7 +44,8 @@ export function allowed(c: Campaign, pid: Id, a: Action): boolean {
   switch (a.type) {
     case 'token/patch': {
       const t = c.tokens[a.id]
-      if (!t || t.layer === 'gm' || !isObj(a.patch) || !canMove(c, pid, t) || !onlyKeys(a.patch, ['x', 'y', 'conditions', 'facing'])) return false
+      if (!t || t.layer === 'gm' || !isObj(a.patch) || !canMove(c, pid, t) || !onlyKeys(a.patch, ['x', 'y', 'conditions', 'facing', 'torch'])) return false
+      if ('torch' in a.patch && typeof a.patch.torch !== 'boolean' && a.patch.torch !== undefined) return false
       if ('x' in a.patch || 'y' in a.patch) if (!isNum(a.patch.x) || !isNum(a.patch.y)) return false
       if ('facing' in a.patch && (!isNum(a.patch.facing) || !canRotate(c, pid, t))) return false
       if ('conditions' in a.patch) {
@@ -363,7 +364,9 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
       .filter(([, t]) => t.layer !== 'gm' && (canMove(c, pid, t) || (sight ? seenBy(sight, t, c.scene.grid) : revealed(t.x, t.y))))
       .map(([id, t]) => {
         const seeBars = t.showBars || canMove(c, pid, t)
-        return [id, { ...t, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
+        // tocha vem resolvida (a ficha de NPC não vai ao jogador): para o brilho aparecer na tela dele
+        const torch = torchOf(c, t)
+        return [id, { ...t, torch: torch > 0 || undefined, torchRange: torch || undefined, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
       }),
   )
   const markers = Object.fromEntries(

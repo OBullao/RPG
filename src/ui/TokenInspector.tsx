@@ -4,7 +4,7 @@ import { addAsset, dispatch, intent } from '../core/net'
 import { GM, TOKEN_VIEW, canRotate } from '../core/reducer'
 import { CONDITIONS, sign, skillBonus, tokenBars, uid } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
-import { DEFAULT_FACING, DEFAULT_VISION, visionRange } from '../core/vision'
+import { DEFAULT_FACING, DEFAULT_TORCH, DEFAULT_VISION, visionRange } from '../core/vision'
 import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
@@ -50,6 +50,25 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
   const facing = t.facing ?? DEFAULT_FACING
   const vis = t.vision ?? DEFAULT_VISION
   const turn = (d: number) => patch({ facing: facing + d })
+  // tocha: com ficha ligada, liga e desliga a da ficha; sem ficha, a do próprio token
+  const holder = ch ?? t
+  const setTorch = (on: boolean) => (ch ? dispatch({ type: 'char/patch', id: ch.id, patch: { torch: on } }) : patch({ torch: on || undefined }))
+  const torch = c.scene.vision && (
+    <div className="flex items-center gap-2">
+      <label className="flex items-center gap-2 flex-1" title="Em mapa escuro, a tocha ilumina em volta e o token enxerga até onde ela alcança">
+        <input type="checkbox" checked={!!holder.torch} onChange={(e) => setTorch(e.target.checked)} /> Segurando tocha
+      </label>
+      {isGm && !ch ? (
+        <label className="flex items-center gap-1 text-xs">
+          alcance
+          <Field numeric value={t.torchRange ?? DEFAULT_TORCH} onCommit={(n) => patch({ torchRange: Math.max(0, n) })} className="field num w-14 min-h-7 py-0" aria-label="Alcance da tocha em metros" />
+          m
+        </label>
+      ) : (
+        <span className="text-xs text-cinza num">{fmtM(holder.torchRange ?? DEFAULT_TORCH)}</span>
+      )}
+    </div>
+  )
   const rotate = c.scene.vision && canRotate(c, me, t) && (
     <div className="flex items-center gap-1">
       <span className="label mb-0 flex-1">Para onde olha</span>
@@ -67,6 +86,7 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         </div>
         {rotate}
         {rotate && <p className="text-xs text-cinza">Ou arraste a bolinha no mapa (teclas Q e E).</p>}
+        {torch}
         {canCond ? <Conditions t={t} onChange={(conditions) => patch({ conditions })} /> : <p className="text-cinza">O Mestre cuida das condições.</p>}
       </div>
     )
@@ -136,21 +156,18 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
             <Field numeric value={Math.round(facing)} onCommit={(n) => patch({ facing: n })} className="field num" />
           </label>
           {ch ? (
-            <p className="col-span-3 text-xs text-cinza">Alcance e visão no escuro vêm da ficha de {ch.name}.{c.scene.dark && !ch.darkvision ? ' Mapa escuro: 1/3 do alcance.' : ''}</p>
+            <p className="col-span-3 text-xs text-cinza">Alcance, visão no escuro e alcance da tocha vêm da ficha de {ch.name}.{c.scene.dark && !ch.darkvision ? ' Mapa escuro: sobra 20% do alcance (a tocha ajuda).' : ''}</p>
           ) : (
             <label className="col-span-3 flex items-center gap-2">
               <input type="checkbox" checked={!!t.darkvision} onChange={(e) => patch({ darkvision: e.target.checked || undefined })} />
-              Visão no escuro{c.scene.dark && !t.darkvision ? ' (sem ela, mapa escuro corta para 1/3)' : ''}
+              Visão no escuro{c.scene.dark && !t.darkvision ? ' (sem ela, mapa escuro deixa só 20% do alcance)' : ''}
             </label>
           )}
           <label className="col-span-3 flex items-center gap-2">
             <input type="checkbox" checked={!t.lockFacing} onChange={(e) => patch({ lockFacing: e.target.checked ? undefined : true })} />
             Quem move o token também gira a visão
           </label>
-          <label className="col-span-3 flex items-center gap-2" title="Em mapa escuro, quem tem a luz no cone de visão enxerga a área iluminada até o alcance cheio">
-            <span className="flex-1">Luz que carrega (raio em quadrados; 0 = nenhuma){!c.scene.dark ? '. Vale em mapa escuro.' : ''}</span>
-            <Field numeric value={t.light ?? 0} onCommit={(n) => patch({ light: Math.max(0, Math.min(30, n)) || undefined })} className="field num w-14" aria-label="Luz em quadrados" />
-          </label>
+          <div className="col-span-3">{torch}</div>
         </fieldset>
       )}
       <Conditions t={t} onChange={(conditions) => patch({ conditions })} />

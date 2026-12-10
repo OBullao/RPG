@@ -119,11 +119,16 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Bestiário:** no painel do token, "Salvar no bestiário". Na barra de inimigos, escolha o monstro, a quantidade e "Colocar": vêm numerados (Goblin 4, 5, 6…) e com PV cheio.
 - **Vários tokens de uma vez:** Shift + arrastar no mapa, ou Shift + clique no token ou no cartão da barra de inimigos. Dá para dar dano ou cura em todos, ocultar, mostrar, rolar iniciativa e remover. Arrastar um leva o grupo junto, e `Esc` limpa a seleção.
 - **Portas:** na ferramenta Visão, "Pôr porta" e dois cliques. Com Mover, clique no quadradinho da porta para abrir ou fechar. Porta fechada bloqueia a visão.
-- **Tochas e luz:** no painel do token, "Luz que carrega" (raio em quadrados). Em mapa escuro, quem tem a luz dentro do cone enxerga a área iluminada até o alcance cheio. Um token oculto com luz serve de braseiro ou lampião.
+- **Tochas:** veja a etapa 14.
 - **Condições com duração:** no painel do token, as rodadas de cada condição. Ela perde uma rodada no começo do turno do token e sai sozinha em 0, avisando no registro.
 - **Mensagem secreta:** embaixo do chat, "Mensagem para" escolhe o Mestre ou um jogador.
 - **Iniciativa dos inimigos:** "Rolar iniciativa" na barra de inimigos rola para todos da lista.
 - **Natal:** de 1º de dezembro a 6 de janeiro, o menu inicial ganha neve, cordão de luzes e votos de boas festas.
+
+### Etapa 14: escuridão e tocha
+- **Iluminado ou Mapa escuro:** um botão na barra do mapa (☀ Iluminado / ☾ Mapa escuro) e um em cada mapa da biblioteca (Mapas). Escurecer liga o cone de visão daquele mapa.
+- **Escuridão de 80%:** no mapa escuro, quem não tem visão no escuro fica com 20% do alcance (18 m vira 3,6 m) e continua percebendo 0,5 quadrado em volta. Com visão no escuro = Sim, enxerga o alcance inteiro.
+- **Segurando tocha:** na aba Status da ficha (Sim/Não e o alcance da tocha em metros, padrão 9 m) e no painel do token. No escuro, a tocha brilha em volta do token, e ele enxerga até onde ela ilumina (3,6 m vira 9 m), parando nas paredes. O jogador pode acender e apagar a tocha mesmo com a ficha travada. Outros personagens que tiverem a área iluminada dentro do cone também a enxergam.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.

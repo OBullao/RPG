@@ -175,6 +175,7 @@ export default function Table() {
                   <button className="btn" onClick={async () => setSelected((await createTokenFromFile(gmLayer)) ?? null)}>
                     Novo token
                   </button>
+                  <DarkToggle />
                   <button
                     className="btn"
                     aria-pressed={gmLayer}
@@ -263,6 +264,21 @@ export default function Table() {
       <LevelUp />
       {!isGm && <HandoutPopup />}
     </div>
+  )
+}
+
+/** Iluminado ou Mapa escuro, para o mapa que você está mexendo. Escurecer liga o cone de visão (sem ele não há o que escurecer). */
+function DarkToggle() {
+  const scene = useEditCampaign().scene
+  const toggle = () => {
+    if (scene.dark) return dispatch({ type: 'scene/patch', patch: { dark: false } })
+    dispatch({ type: 'scene/patch', patch: { dark: true, vision: true } })
+    if (!scene.vision) toast('Cone de visão ligado neste mapa: no escuro, quem não tem visão no escuro fica com 20% do alcance.')
+  }
+  return (
+    <button className="btn" aria-pressed={!!scene.dark} onClick={toggle} title="Alterna este mapa entre iluminado e escuro">
+      {scene.dark ? '☾ Mapa escuro' : '☀ Iluminado'}
+    </button>
   )
 }
 
@@ -364,7 +380,7 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
       <label className="flex items-center gap-1.5 px-2">
         <input type="checkbox" checked={!!c.scene.vision} onChange={(e) => dispatch({ type: 'scene/patch', patch: { vision: e.target.checked } })} /> Cone de visão neste mapa
       </label>
-      <label className="flex items-center gap-1.5 px-2" title="Quem não tem visão no escuro enxerga só 1/3 do alcance">
+      <label className="flex items-center gap-1.5 px-2" title="Quem não tem visão no escuro fica com 20% do alcance; a tocha ilumina até o alcance dela">
         <input type="checkbox" checked={!!c.scene.dark} onChange={(e) => dispatch({ type: 'scene/patch', patch: { dark: e.target.checked } })} /> Mapa escuro
       </label>
       <span className="w-px self-stretch bg-ferro mx-1" />

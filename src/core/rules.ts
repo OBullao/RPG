@@ -229,13 +229,21 @@ export function migrate(c: Campaign): Campaign {
   const characters = Object.fromEntries(
     Object.entries(c.characters ?? {}).map(([id, ch]) => [id, { attacks: [], powers: [], spells: [], items: [], money: 0, notes: '', ...(ch as Partial<Character>) } as Character]),
   )
+  // luz em quadrados (versão de um dia) vira tocha em metros
+  const fixTokens = (tokens: Record<Id, Token>, meters: number) =>
+    Object.fromEntries(Object.entries(tokens ?? {}).map(([id, t]) => {
+      const { light, ...rest } = t as Token & { light?: number }
+      return [id, light ? { ...rest, torch: true, torchRange: light * meters } : t]
+    }))
+  const scenes = Object.fromEntries(Object.entries(c.scenes ?? {}).map(([id, d]) => [id, { ...d, tokens: fixTokens(d.tokens, d.scene.grid.meters) }]))
   return {
     ...c,
     characters,
+    tokens: fixTokens(c.tokens, c.scene.grid.meters),
     sceneId: c.sceneId ?? uid('s_'),
     sceneName: c.sceneName ?? 'Mapa 1',
     walls: c.walls ?? [],
-    scenes: c.scenes ?? {},
+    scenes,
     markers: c.markers ?? {},
     perms: { ...DEFAULT_PERMS, ...c.perms },
     handouts: c.handouts ?? {},

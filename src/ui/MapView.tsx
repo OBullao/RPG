@@ -9,7 +9,7 @@ import { onEvent, setSession, toast, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
 import { useMapCampaign } from './useMap'
-import { DEFAULT_FACING, exploreCell, sightOf } from '../core/vision'
+import { DEFAULT_FACING, exploreCell, sightOf, torchOf } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
@@ -528,13 +528,13 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           </Layer>
 
           <Layer>
-            {/* luz que os tokens carregam: brilho quente em volta (mapa escuro) */}
+            {/* tocha: brilho quente em volta (mapa escuro) */}
             {c.scene.dark &&
               tokens
-                .filter((t) => (t.light ?? 0) > 0)
+                .filter((t) => torchOf(c, t) > 0)
                 .map((t) => {
                   const pos = posOf(t)
-                  const r = t.light! * g.size
+                  const r = (torchOf(c, t) / g.meters) * g.size
                   return (
                     <Circle
                       key={'luz' + t.id}

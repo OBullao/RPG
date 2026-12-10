@@ -4,6 +4,8 @@ import type { Campaign, Character, Door, Explored, Grid, Id, Token } from './typ
 
 export const DEFAULT_VISION = { angle: 120, range: 18 } // graus, metros
 export const DEFAULT_FACING = -90 // para cima
+export const DEFAULT_TORCH = 9 // metros que a tocha ilumina
+export const DARK_LEFT = 0.2 // mapa escuro: sem visão no escuro, sobra 20% do alcance
 const RAD = Math.PI / 180
 const TAU = Math.PI * 2
 
@@ -88,13 +90,22 @@ const baseRange = (c: Pick<VisionCtx, 'characters'>, t: Token) => {
   return { m: (ch ? ch.visionRange : t.vision?.range) ?? DEFAULT_VISION.range, dark: !!(ch ? ch.darkvision : t.darkvision) }
 }
 
+/** Metros que a tocha do token ilumina (0 = sem tocha). Token ligado a uma ficha usa a da ficha. */
+export function torchOf(c: Pick<VisionCtx, 'characters'>, t: Token): number {
+  const ch = t.characterId ? c.characters[t.characterId] : undefined
+  const src = ch ?? t
+  return src.torch ? Math.max(0, src.torchRange ?? DEFAULT_TORCH) : 0
+}
+
 /**
  * Alcance efetivo em metros. Token ligado a uma ficha usa o alcance e a visão no escuro da ficha;
- * sem ficha, os do próprio token. Em mapa escuro, quem não tem visão no escuro enxerga 1/3.
+ * sem ficha, os do próprio token. Em mapa escuro, quem não tem visão no escuro fica com 20%;
+ * segurando tocha, enxerga até onde ela ilumina (sem passar do alcance normal).
  */
 export function visionRange(c: Omit<VisionCtx, 'walls'>, t: Token): number {
   const b = baseRange(c, t)
-  return c.scene.dark && !b.dark ? b.m / 3 : b.m
+  if (!c.scene.dark || b.dark) return b.m
+  return Math.max(b.m * DARK_LEFT, Math.min(b.m, torchOf(c, t)))
 }
 
 /** Polígono do que o token enxerga agora no mapa (cone cortado pelas paredes). */
@@ -172,15 +183,18 @@ export function sightOf(c: VisionCtx, t: Token): number[][] {
   const base = [tokenVision(c, t), visionPolygon(t.x, t.y, 0, 360, perceptionRadius(t, g), walls)]
   const b = baseRange(c, t)
   if (!c.scene.dark || b.dark || !c.tokens) return base
-  // mapa escuro: o que está iluminado (tocha, lampião) aparece até o alcance cheio do cone
-  const lights = Object.values(c.tokens).filter((l) => (l.light ?? 0) > 0)
+  // mapa escuro: o que a tocha de outro token ilumina aparece até o alcance cheio do cone
+  const lights = Object.values(c.tokens)
+    .filter((l) => l.id !== t.id)
+    .map((l) => ({ l, r: (torchOf(c, l) / g.meters) * g.size }))
+    .filter((x) => x.r > 0)
   if (!lights.length) return base
   const range = (b.m / g.meters) * g.size
   const facing = t.facing ?? DEFAULT_FACING
   const fov = (t.vision ?? DEFAULT_VISION).angle
   const lit = lights
-    .filter((l) => Math.hypot(l.x - t.x, l.y - t.y) <= range + l.light! * g.size)
-    .flatMap((l) => litStrips(t.x, t.y, facing, fov, range, l.x, l.y, l.light! * g.size, walls, g.size / 4))
+    .filter(({ l, r }) => Math.hypot(l.x - t.x, l.y - t.y) <= range + r)
+    .flatMap(({ l, r }) => litStrips(t.x, t.y, facing, fov, range, l.x, l.y, r, walls, g.size / 4))
   return [...base, ...lit]
 }
 

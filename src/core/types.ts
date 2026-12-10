@@ -22,7 +22,7 @@ export type Scene = {
   mapScale: number
   grid: Grid
   vision?: boolean // cone de visão ligado neste mapa
-  dark?: boolean // mapa escuro: sem visão no escuro, 1/3 do alcance
+  dark?: boolean // mapa escuro: sem visão no escuro, sobra 20% do alcance (tocha ajuda)
   tiles?: MapTiles // feito sozinho no navegador do Mestre a partir de mapAsset
 }
 
@@ -47,7 +47,8 @@ export type Token = {
   vision?: { angle: number; range: number } // cone de visão: abertura em graus, alcance em metros
   lockFacing?: boolean // só o Mestre gira o cone
   darkvision?: boolean // visão no escuro (vale quando o token não tem ficha ligada)
-  light?: number // luz que carrega (tocha, lampião): raio em quadrados; só faz diferença em mapa escuro
+  torch?: boolean // segurando tocha (vale quando o token não tem ficha ligada; com ficha, vale a da ficha)
+  torchRange?: number // até onde a tocha ilumina, em metros (padrão 9)
 }
 
 /** Porta: um trecho de parede que o Mestre abre e fecha. p = [x1, y1, x2, y2]. */
@@ -107,6 +108,8 @@ export type Character = {
   notes: string // só o dono e o Mestre recebem
   visionRange?: number // alcance de visão em metros (cone do token ligado a esta ficha)
   darkvision?: boolean // visão no escuro
+  torch?: boolean // segurando tocha
+  torchRange?: number // até onde a tocha ilumina, em metros (padrão 9)
   // cabeçalho da ficha oficial
   race?: string
   origin?: string
