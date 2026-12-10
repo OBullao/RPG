@@ -131,6 +131,12 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Segurando tocha:** na aba Status da ficha (Sim/Não e o alcance da tocha em metros, padrão 9 m) e no painel do token. No escuro, a tocha brilha em volta do token, e ele enxerga até onde ela ilumina (3,6 m vira 9 m), parando nas paredes. O jogador pode acender e apagar a tocha mesmo com a ficha travada. A tocha só aumenta a visão de quem a segura.
 - **Pelos olhos de um token:** o aviso embaixo do mapa diz de onde vem a visão (qual ficha, visão no escuro, tocha) e quantos metros ele enxerga, com um atalho para abrir a ficha.
 
+### Etapa 15: exploração contínua e resetar névoa
+- **Nada some do explorado:** quando o token anda ou gira, tudo o que o cone e o meio quadrado em volta alcançaram no caminho fica guardado, mesmo num arrasto rápido ou numa meia-volta de uma vez (o sistema preenche o trajeto de meio em meio quadrado e de 15 em 15 graus). O trecho explorado continua visível com uma sombra leve, e os tokens ali só aparecem dentro da visão atual.
+- **Memória de cada token:** inimigos e NPCs também guardam o que viram. Em "Ver pelos olhos dele" aparece o que aquele token já explorou.
+- **Resetar névoa:** botão na barra do mapa. Apaga a área explorada e cobre o mapa inteiro de novo.
+- **Pincel da névoa:** Revelar abre trechos extras; Ocultar cobre de novo e apaga o explorado daquele trecho. Usar o pincel liga a névoa sozinho.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

@@ -653,3 +653,42 @@ describe('escuridão de 80% e tocha', () => {
     expect([m.tokens[tok.id].torch, m.tokens[tok.id].torchRange]).toEqual([true, 6])
   })
 })
+
+describe('exploração contínua', () => {
+  it('andar rápido não deixa buraco: o caminho inteiro entra no explorado, até para token sem jogador', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: -90, vision: { angle: 30, range: 3 } } // olhando para cima
+    const npc = { ...newToken('Guarda', 105, 805), facing: -90, vision: { angle: 30, range: 3 } }
+    for (const t of [me, npc]) c = reduce(c, { type: 'token/upsert', token: t })
+    c = reduce(c, { type: 'token/patch', id: me.id, patch: { x: 105 + 70 * 5 } }) // um arrasto só, 5 quadrados para a direita
+    const mid = `${Math.floor((105 + 70 * 2.5) / 35)},${Math.floor(105 / 35)}` // meio do caminho, onde ela passou
+    expect(c.explored?.p1?.[mid]).toBe(1)
+    expect(c.explored?.['t:' + me.id]?.[mid]).toBe(1)
+    c = reduce(c, { type: 'token/patch', id: npc.id, patch: { x: 105 + 70 * 5 } })
+    const midNpc = `${Math.floor((105 + 70 * 2.5) / 35)},${Math.floor(805 / 35)}`
+    expect(c.explored?.['t:' + npc.id]?.[midNpc]).toBe(1) // inimigo também guarda o que viu
+    expect(viewForToken(c, npc.id).explored?.['~olhos']?.[midNpc]).toBe(1) // e aparece em "Ver pelos olhos dele"
+    expect(viewFor(c, 'p1').explored?.p1?.[midNpc]).toBeUndefined() // jogador não recebe a memória do inimigo
+  })
+  it('girar o cone de uma vez registra tudo que ele varreu no caminho', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    const me = { ...newToken('Ayla', 700, 700), controlledBy: ['p1'], facing: 0, vision: { angle: 20, range: 4.5 } }
+    c = reduce(c, { type: 'token/upsert', token: me })
+    c = reduce(c, { type: 'token/patch', id: me.id, patch: { facing: 160 } }) // quase meia-volta, passando por baixo (90°)
+    const below = `${Math.floor(700 / 35)},${Math.floor((700 + 140) / 35)}`
+    expect(c.explored?.p1?.[below]).toBe(1)
+  })
+  it('cobrir com a névoa apaga o explorado ali; o pincel liga a névoa', () => {
+    let c = newCampaign('x')
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    c = reduce(c, { type: 'token/upsert', token: { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 60, range: 6 } } })
+    const ahead = `${Math.floor(245 / 35)},${Math.floor(105 / 35)}`
+    expect(c.explored?.p1?.[ahead]).toBe(1)
+    expect(c.fog.enabled).toBe(false)
+    c = reduce(c, { type: 'fog/op', op: { mode: 'hide', kind: 'rect', points: [200, 50, 300, 160] } })
+    expect(c.fog.enabled).toBe(true)
+    expect(c.explored?.p1?.[ahead]).toBeUndefined()
+  })
+})

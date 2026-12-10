@@ -605,7 +605,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           </Layer>
 
           {/* fora da visão atual: explorado ou revelado aparece escurecido (e sem tokens, que nem chegam ao jogador) */}
-          <Layer listening={false} visible={vision && !isGm} opacity={0.62}>
+          <Layer listening={false} visible={vision && !isGm} opacity={0.5}>
             <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0e1012" />
             {(c.sight ?? []).map((p, i) => (
               <Line key={i} points={p} closed fill="#000" globalCompositeOperation="destination-out" />

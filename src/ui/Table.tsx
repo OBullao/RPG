@@ -178,6 +178,17 @@ export default function Table() {
                   <DarkToggle />
                   <button
                     className="btn"
+                    onClick={() => {
+                      if (!confirm('Resetar a névoa deste mapa? Some tudo o que os jogadores exploraram e o que você revelou: volta tudo a ficar coberto.')) return
+                      dispatch({ type: 'explored/reset' })
+                      dispatch({ type: 'fog/set', fog: { enabled: true, ops: [] } })
+                    }}
+                    title="Apaga a área explorada e cobre o mapa inteiro com névoa de novo"
+                  >
+                    Resetar névoa
+                  </button>
+                  <button
+                    className="btn"
                     aria-pressed={gmLayer}
                     onClick={() => setGmLayer(!gmLayer)}
                     title="O que você criar com isto ligado fica só para você: os jogadores nem recebem. (O)"
@@ -277,7 +288,7 @@ function DarkToggle() {
   }
   return (
     <button className="btn" aria-pressed={!!scene.dark} onClick={toggle} title="Alterna este mapa entre iluminado e escuro">
-      {scene.dark ? '☾ Mapa escuro' : '☀ Iluminado'}
+      {scene.dark ? '☾ Escuro' : '☀ Iluminado'}
     </button>
   )
 }
@@ -416,15 +427,6 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
           Apagar todas
         </button>
       )}
-      {Object.keys(c.explored ?? {}).length > 0 && (
-        <button
-          className="btn"
-          title="Os jogadores esquecem o que já exploraram neste mapa (volta a ficar tudo escuro fora da visão)"
-          onClick={() => confirm('Esquecer as áreas que os jogadores já exploraram neste mapa?') && dispatch({ type: 'explored/reset' })}
-        >
-          Esquecer explorado
-        </button>
-      )}
       <span className="text-cinza px-2">
         {wall.mode === 'draw'
           ? 'Clique ponto a ponto; dois cliques terminam. Só você vê as paredes.'
@@ -464,6 +466,7 @@ function FogBar({ fog, setFog }: { fog: FogSettings; setFog: (f: FogSettings) =>
         </label>
       )}
       {fog.kind === 'poly' && <span className="text-cinza px-2">Clique os cantos; dois cliques fecham.</span>}
+      {fog.mode === 'hide' && <span className="text-cinza px-2">Cobrir também apaga o que os jogadores já tinham explorado ali.</span>}
       <span className="w-px self-stretch bg-ferro mx-1" />
       <button className="btn" onClick={() => dispatch({ type: 'fog/set', fog: { enabled: true, ops: [] } })}>Cobrir tudo</button>
       <button className="btn" onClick={() => dispatch({ type: 'fog/set', fog: { enabled: true, ops: [{ mode: 'reveal', kind: 'rect', points: [-50000, -50000, 50000, 50000] }] } })}>

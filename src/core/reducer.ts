@@ -1,9 +1,9 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
-import { fogged } from './fog'
+import { fogged, opCovers } from './fog'
 import { CONDITIONS, MARKERS, tokenBars, uid, withAuto } from './rules'
 import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
-import { cellKey, explore, exploreCell, pointSeen, seenBy, sightOf, torchOf } from './vision'
+import { cellKey, controllers, explore, exploreCell, pathBetween, pointSeen, seenBy, sightOf, tokenMemory, torchOf } from './vision'
 
 export const GM = 'gm'
 /** "Todos os jogadores": usado pelo Mestre para ver o que a mesa inteira enxerga. Nunca vem da rede. */
@@ -108,7 +108,7 @@ export function asActive(c: Campaign, sid: Id | undefined): Campaign {
 
 /** Token mudou: o que ele via antes e o que vê agora entram no explorado de quem o controla. */
 const moved = (d: SceneData, chars: Record<Id, Character>, before: Token | undefined, after: Token): SceneData => {
-  const explored = explore({ ...d, characters: chars }, before ? [before, after] : [after])
+  const explored = explore({ ...d, characters: chars }, before ? pathBetween(before, after, d.scene.grid) : [after])
   return explored === d.explored ? d : { ...d, explored }
 }
 
@@ -134,8 +134,20 @@ function reduceScene(d: SceneData, a: SceneAction, chars: Record<Id, Character>)
       return { ...d, markers: { ...d.markers, [a.marker.id]: a.marker } }
     case 'marker/remove':
       return { ...d, markers: without(d.markers, a.id) }
-    case 'fog/op':
-      return { ...d, fog: { ...d.fog, ops: [...d.fog.ops, a.op] } }
+    case 'fog/op': {
+      // usar o pincel liga a névoa; cobrir de novo também apaga o explorado ali
+      const n = { ...d, fog: { enabled: true, ops: [...d.fog.ops, a.op] } }
+      if (a.op.mode !== 'hide' || !d.explored) return n
+      const cell = exploreCell(d.scene.grid)
+      const explored = mapValues(d.explored, (cells) => {
+        const keep = Object.keys(cells).filter((k) => {
+          const [cx, cy] = k.split(',').map(Number)
+          return !opCovers(a.op, (cx + 0.5) * cell, (cy + 0.5) * cell)
+        })
+        return keep.length === Object.keys(cells).length ? cells : (Object.fromEntries(keep.map((k) => [k, 1])) as Record<string, 1>)
+      })
+      return { ...n, explored }
+    }
     case 'fog/set':
       return { ...d, fog: a.fog }
     case 'wall/add':
@@ -300,11 +312,11 @@ const markerCenter = (m: Marker) => (m.shape === 'circle' ? [m.points[0], m.poin
 
 const NO_SCENES = {}
 const NO_EXPLORED: Explored = {}
-/** Explorado de um jogador; para "todos", a soma de todos. */
+/** Explorado de um jogador; para "todos", a soma de todos os jogadores (sem a memória de cada token). */
 function exploredOf(e: Explored | undefined, pid: Id) {
   if (!e) return undefined
   if (pid !== ALL) return e[pid]
-  return Object.assign({}, ...Object.values(e)) as Record<string, 1>
+  return Object.assign({}, ...Object.entries(e).filter(([k]) => !k.startsWith('t:')).map(([, v]) => v)) as Record<string, 1>
 }
 const NO_WALLS: number[][] = []
 
@@ -391,7 +403,9 @@ export const TOKEN_VIEW = 'tok:'
 export function viewForToken(c: Campaign, id: Id): Campaign {
   const t = c.tokens[id]
   if (!t) return viewFor(c, VIEWER)
-  return viewFor({ ...c, tokens: { ...c.tokens, [id]: { ...t, controlledBy: [VIEWER], layer: undefined } } }, VIEWER)
+  // o que ele já viu: a memória do próprio token mais a dos jogadores que o controlam
+  const memory = Object.assign({}, ...[tokenMemory(id), ...controllers(t, c.characters)].map((k) => c.explored?.[k] ?? {})) as Record<string, 1>
+  return viewFor({ ...c, explored: { ...c.explored, [VIEWER]: memory }, tokens: { ...c.tokens, [id]: { ...t, controlledBy: [VIEWER], layer: undefined } } }, VIEWER)
 }
 
 /** Imagens e sons que essa versão da campanha usa (o Mestre envia cada um uma vez por jogador). */

@@ -155,15 +155,35 @@ export function cellsOf(polys: number[][], cell: number): string[] {
 export const controllers = (t: Token, chars: Record<Id, Character>): Id[] =>
   [...t.controlledBy, t.characterId ? chars[t.characterId]?.owner : undefined].filter((x): x is Id => !!x)
 
-/** Soma ao explorado de cada jogador o que esses tokens enxergam agora. Mesma referência se nada mudou. */
+/** Memória do próprio token (vale também para NPC e inimigo), usada em "Ver pelos olhos dele". */
+export const tokenMemory = (id: Id) => 't:' + id
+
+/**
+ * Caminho entre duas posições do token, de meio em meio quadrado e de 15 em 15 graus, para o explorado
+ * não ficar com buracos quando ele anda ou gira rápido. Salto grande (mais de 6 quadrados) é teletransporte: só as pontas.
+ */
+export function pathBetween(a: Token, b: Token, g: Grid): Token[] {
+  const dist = Math.hypot(b.x - a.x, b.y - a.y)
+  const fa = a.facing ?? DEFAULT_FACING
+  const turn = ((((b.facing ?? DEFAULT_FACING) - fa) % 360) + 540) % 360 - 180 // menor giro
+  if (dist > 6 * g.size) return [a, b]
+  const n = Math.max(1, Math.ceil(dist / (g.size / 2)), Math.ceil(Math.abs(turn) / 15))
+  if (n === 1) return [a, b]
+  return Array.from({ length: n + 1 }, (_, i) =>
+    i === n ? b : { ...b, x: Math.round(a.x + ((b.x - a.x) * i) / n), y: Math.round(a.y + ((b.y - a.y) * i) / n), facing: fa + (turn * i) / n },
+  )
+}
+
+/**
+ * Soma ao explorado o que esses tokens enxergam agora: para cada jogador que controla o token e para o próprio token.
+ * Mesma referência se nada mudou.
+ */
 export function explore(c: VisionCtx & { explored?: Explored }, tokens: Token[]): Explored | undefined {
   if (!c.scene.vision) return c.explored
   let out = c.explored ?? {}
   const cell = exploreCell(c.scene.grid)
   for (const t of tokens) {
-    if (t.layer === 'gm') continue
-    const who = controllers(t, c.characters)
-    if (!who.length) continue
+    const who = [...(t.layer === 'gm' ? [] : controllers(t, c.characters)), tokenMemory(t.id)]
     const cells = cellsOf(sightOf(c, t), cell)
     for (const pid of who) {
       const mine = out[pid] ?? {}
