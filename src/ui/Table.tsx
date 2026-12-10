@@ -45,7 +45,6 @@ type RightTab = 'ficha' | 'pistas' | 'notas'
 
 export default function Table() {
   const isGm = useSession((s) => s.me === GM)
-  useMapTiles()
   const perms = useSession((s) => s.campaign!.perms)
   const [tool, setTool] = useState<Tool>('select')
   const [fog, setFog] = useState<FogSettings>({ mode: 'reveal', kind: 'brush', cells: 2 })
@@ -62,16 +61,16 @@ export default function Table() {
   const [rightTab, setRightTab] = useState<RightTab>('ficha')
   const [settings, setSettings] = useState(false)
   const unseen = useUnseenHandouts()
-  const ec = useEditCampaign()
-  const me = useSession((s) => s.me)
-  const sel = (() => {
-    if (!selected || viewAs) return null
+  // só o tipo do que está selecionado: a mesa inteira não redesenha a cada mudança da campanha
+  const sel = useSession((s) => {
+    if (!selected || s.viewAs) return null
+    const ec = editCampaign(s)
     const t = ec.tokens[selected]
-    if (t) return isGm || canMove(ec, me, t) ? 'token' : null
+    if (t) return s.me === GM || canMove(ec, s.me, t) ? 'token' : null
     const m = ec.markers[selected]
-    if (m) return canEditMarker(me, m) ? 'marker' : null
+    if (m) return canEditMarker(s.me, m) ? 'marker' : null
     return null
-  })()
+  })
 
   // ferramenta que o Mestre desligou volta para Mover
   useEffect(() => {
@@ -271,12 +270,19 @@ export default function Table() {
       </nav>
 
       {settings && isGm && <GmSettings onClose={() => setSettings(false)} onCalibrate={() => (setSettings(false), setTool('calib'))} />}
+      {isGm && <MapTiles />}
       <AudioEngine />
       <CritBurst />
       <LevelUp />
       {!isGm && <HandoutPopup />}
     </div>
   )
+}
+
+/** Mestre: corta os mapas em pedaços (componente à parte para não redesenhar a mesa inteira). */
+function MapTiles() {
+  useMapTiles()
+  return null
 }
 
 /** Iluminado ou Mapa escuro, para o mapa que você está mexendo. Escurecer liga o cone de visão (sem ele não há o que escurecer). */

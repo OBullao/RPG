@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
@@ -7,16 +7,17 @@ import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil, TextArea } from './ui'
-import { useEditCampaign } from './useMap'
+import { editCampaign } from './useMap'
 import { DARK_LEFT, DEFAULT_TORCH, DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 
-export default function Sheet() {
-  const c = useSession((s) => s.campaign!)
+export default memo(function Sheet() {
+  const characters = useSession((s) => s.campaign!.characters)
+  const players = useSession((s) => s.campaign!.players)
   const me = useSession((s) => s.me)
   const charId = useSession((s) => s.charId)
   const isGm = me === GM
-  const mine = Object.values(c.characters).filter((ch) => isGm || ch.owner === me)
+  const mine = Object.values(characters).filter((ch) => isGm || ch.owner === me)
   const ch = mine.find((x) => x.id === charId) ?? mine[0]
 
   return (
@@ -27,7 +28,7 @@ export default function Sheet() {
             {mine.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
-                {isGm ? (x.npc ? ' (NPC)' : x.owner ? ` (${c.players[x.owner]?.name ?? 'jogador'})` : ' (livre)') : ''}
+                {isGm ? (x.npc ? ' (NPC)' : x.owner ? ` (${players[x.owner]?.name ?? 'jogador'})` : ' (livre)') : ''}
               </option>
             ))}
           </select>
@@ -56,14 +57,14 @@ export default function Sheet() {
       )}
     </div>
   )
-}
+})
 
 /** Jogador sem ficha: escolhe uma livre ou cria a sua. */
 function PickCharacter() {
-  const c = useSession((s) => s.campaign!)
+  const characters = useSession((s) => s.campaign!.characters)
   const me = useSession((s) => s.me)
   const [name, setName] = useState('')
-  const free = Object.values(c.characters).filter((ch) => !ch.owner && !ch.npc)
+  const free = Object.values(characters).filter((ch) => !ch.owner && !ch.npc)
   const create = () => {
     if (!name.trim()) return toast('Dê um nome ao personagem.')
     const n = newCharacter(name.trim(), me)
@@ -103,17 +104,17 @@ function PickCharacter() {
 type Tab = 'status' | 'pericias' | 'combate' | 'magias' | 'mochila' | 'notas'
 
 function CharacterSheet({ ch }: { ch: Character }) {
-  const c = useSession((s) => s.campaign!)
+  const players = useSession((s) => s.campaign!.players)
   const me = useSession((s) => s.me)
   const portrait = useSession((s) => (ch.portrait ? s.assets[ch.portrait] : undefined))
   const isGm = me === GM
   const [tab, setTab] = useState<Tab>('status')
   const can = (k: keyof Character) => canEditChar(ch, me, k)
   const patch = (p: Partial<Character>) => dispatch({ type: 'char/patch', id: ch.id, patch: p })
-  const ec = useEditCampaign() // mapa aberto (o Mestre pode estar preparando outro)
-  const token = Object.values(ec.tokens).find((t) => t.characterId === ch.id)
+  // só o id do token (mapa aberto: o Mestre pode estar preparando outro); girar o token não redesenha a ficha
+  const tokenId = useSession((s) => Object.values(editCampaign(s).tokens).find((t) => t.characterId === ch.id)?.id)
   const rollTest = (label: string, bonus: number, init = false) =>
-    intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${ch.name}: ${label}`, init: init ? { name: ch.name, tokenId: token?.id } : undefined })
+    intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${ch.name}: ${label}`, init: init ? { name: ch.name, tokenId } : undefined })
 
   const changePortrait = async () => {
     const f = await pickFile('image/png,image/jpeg,image/webp')
@@ -149,7 +150,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
                 Nível <Field numeric value={ch.level} onCommit={(v) => patch({ level: Math.max(1, Math.min(20, Math.round(v))) })} disabled={!can('level')} className="paper-field num w-10 text-center" />
               </label>
               <span className="text-tinta-clara">metade do nível {sign(halfLevel(ch))}</span>
-              {ch.owner && c.players[ch.owner] && <span className="text-tinta-clara">Jogador: {c.players[ch.owner].name}</span>}
+              {ch.owner && players[ch.owner] && <span className="text-tinta-clara">Jogador: {players[ch.owner].name}</span>}
               {ch.locked && !isGm && <span className="text-tinta-clara">Ficha travada pelo Mestre</span>}
             </div>
           </div>
@@ -169,11 +170,11 @@ function CharacterSheet({ ch }: { ch: Character }) {
             <select className="paper-field w-auto min-h-7" value={ch.npc ? 'npc' : ch.owner ?? ''} onChange={(e) => patch(e.target.value === 'npc' ? { npc: true, owner: undefined } : { npc: false, owner: e.target.value || undefined })} aria-label="Dono da ficha">
               <option value="">Livre (qualquer jogador pega)</option>
               <option value="npc">NPC (só o Mestre vê)</option>
-              {Object.values(c.players).map((p) => (
+              {Object.values(players).map((p) => (
                 <option key={p.id} value={p.id}>De {p.name}</option>
               ))}
             </select>
-            {!token && <button className="btn min-h-7" onClick={placeToken}>Colocar no mapa</button>}
+            {!tokenId && <button className="btn min-h-7" onClick={placeToken}>Colocar no mapa</button>}
             <button
               className="btn min-h-7 btn-danger"
               onClick={() => confirm(`Excluir a ficha "${ch.name}"? Isso não tem volta.`) && dispatch({ type: 'char/remove', id: ch.id })}
@@ -585,7 +586,7 @@ function ArmorBlock({ ch, can, patch }: TabProps) {
 
 /** Visão do personagem: alcance e visão no escuro. É o que define o tamanho do cone do token ligado a esta ficha. */
 function VisionBlock({ ch, can, patch }: TabProps) {
-  const scene = useEditCampaign().scene
+  const scene = useSession((s) => editCampaign(s).scene)
   const range = ch.visionRange ?? DEFAULT_VISION.range
   const torchM = ch.torchRange ?? DEFAULT_TORCH
   const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`

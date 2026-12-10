@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isFormula } from '../core/dice'
 import { dispatch, intent } from '../core/net'
 import { GM } from '../core/reducer'
@@ -7,7 +7,7 @@ import { setSession, toast, useSession } from '../core/store'
 import type { LogEntry, Roll } from '../core/types'
 import { Field, Sigil } from './ui'
 
-export default function LeftPanel() {
+export default memo(function LeftPanel() {
   return (
     <>
       <Initiative />
@@ -18,7 +18,7 @@ export default function LeftPanel() {
       <Roller />
     </>
   )
-}
+})
 
 function Initiative() {
   const init = useSession((s) => s.campaign!.initiative)

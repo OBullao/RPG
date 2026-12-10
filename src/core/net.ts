@@ -43,7 +43,6 @@ let peer: Peer | null = null
 let gen = 0 // invalida tentativas antigas ao trocar de sala
 const links = new Set<Link>()
 let hostConn: DataConnection | null = null
-let flushTimer = 0
 let saveTimer = 0
 
 const send = (conn: DataConnection | null, m: Msg) => {
@@ -178,17 +177,26 @@ function sendOnline() {
 function hostDispatch(a: Action) {
   const c = getSession().campaign
   if (!c) return
-  setSession({ campaign: reduce(c, a) })
+  const next = reduce(c, a)
+  queueFlush() // agendado antes do redesenho da tela do Mestre: o jogador recebe sem esperar
+  setSession({ campaign: next })
   changed()
+}
+
+let flushQueued = false
+function queueFlush() {
+  if (flushQueued) return
+  flushQueued = true
+  queueMicrotask(() => {
+    flushQueued = false
+    links.forEach(flush)
+  })
 }
 
 let lastBackup = 0
 /** Campanha mudou no Mestre: manda aos jogadores logo e salva no navegador logo depois. */
 function changed() {
-  flushTimer ||= window.setTimeout(() => {
-    flushTimer = 0
-    links.forEach(flush)
-  }, 33)
+  queueFlush()
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     const cur = getSession().campaign
@@ -438,7 +446,15 @@ export function dispatch(a: Action) {
     const c = getSession().campaign
     if (c) snapshot(c)
     hostDispatch(a)
-  } else send(hostConn, { t: 'act', a })
+    return
+  }
+  send(hostConn, { t: 'act', a })
+  // girar e andar com o próprio token aparecem na hora (o Mestre confirma em seguida); o cone vem do Mestre
+  const s = getSession()
+  if (a.type === 'token/patch' && s.campaign && allowed(s.campaign, s.me, a) && !('conditions' in a.patch)) {
+    const t = s.campaign.tokens[a.id]
+    setSession({ campaign: { ...s.campaign, tokens: { ...s.campaign.tokens, [a.id]: { ...t, ...a.patch } } } })
+  }
 }
 
 export function intent(i: Intent) {

@@ -582,7 +582,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                     cancelLong()
                     if (dragFrom.current?.id !== t.id) dragFrom.current = { id: t.id, x: t.x, y: t.y }
                     setDrag({ id: t.id, x, y })
-                    if (Date.now() - lastSend.current > 60) {
+                    if (Date.now() - lastSend.current > 40) {
                       lastSend.current = Date.now()
                       dispatch({ type: 'token/patch', id: t.id, patch: { x: Math.round(x), y: Math.round(y) } })
                     }
@@ -713,7 +713,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   scale={view.scale}
                   onRotate={(f, done) => {
                     setRot(done ? null : { id: handle.id, facing: f })
-                    if (done || Date.now() - lastSend.current > 80) {
+                    if (done || Date.now() - lastSend.current > 40) {
                       lastSend.current = Date.now()
                       dispatch({ type: 'token/patch', id: handle.id, patch: { facing: f } })
                     }

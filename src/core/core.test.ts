@@ -54,6 +54,14 @@ describe('diff', () => {
     expect(applyPatches(a, diff(a, b))).toEqual(b)
     expect(diff(b, b)).toEqual([])
   })
+  it('lista de números que mudou vai num patch só', () => {
+    const a = { sight: { p: [1, 2, 3, 4], q: [[1, 2]] } }
+    const b = { sight: { p: [1, 9, 3, 4, 5, 6], q: [[1, 3]] } }
+    const p = diff(a, b)
+    expect(p.filter((x) => x[0][1] === 'p')).toEqual([[['sight', 'p'], [1, 9, 3, 4, 5, 6]]])
+    expect(applyPatches(a, p)).toEqual(b)
+    expect(diff(b, structuredClone(b))).toEqual([])
+  })
 })
 
 describe('permissões', () => {

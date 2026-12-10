@@ -12,6 +12,12 @@ export function diff(a: unknown, b: unknown, path: Path = [], out: Patch[] = [])
     return out
   }
   const arr = Array.isArray(b)
+  // lista de números (polígono do cone, ponto de parede): manda inteira, é bem menor que um patch por número
+  if (arr && Array.isArray(a) && (b as unknown[]).length > 0 && typeof (b as unknown[])[0] !== 'object') {
+    const x = a as unknown[], y = b as unknown[]
+    if (x.length !== y.length || y.some((v, i) => v !== x[i])) out.push([path, b])
+    return out
+  }
   // tipos diferentes, ou lista que encolheu: troca inteiro (raro: limpar névoa, iniciativa)
   if (!isObj(a) || !isObj(b) || Array.isArray(a) !== arr || (arr && (b as unknown as unknown[]).length < (a as unknown as unknown[]).length)) {
     out.push([path, b])

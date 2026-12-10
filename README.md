@@ -169,6 +169,13 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
   - Botão redondo **Terminar a vez**: acende quando é a vez do jogador e passa a iniciativa adiante. Fora da vez, mostra de quem é.
   - Pode ser recolhida (▾) e volta pelo botão "Ações de …".
 
+### Etapa 21: mesa mais leve para os jogadores
+- Girar ou andar com o próprio token aparece na hora na tela do jogador; o cone de visão chega do Mestre logo depois.
+- O Mestre manda cada mudança na hora, sem a espera de antes, e manda o cone inteiro de uma vez em vez de número por número (uma volta do token ficou cerca de 3 vezes menor).
+- Girar e arrastar mandam atualizações com mais frequência (a cada 40 ms).
+- A mesa e a ficha não se redesenham inteiras a cada mudança do mapa; só a parte que mudou.
+- Medido localmente, de girar até o cone novo chegar: antes 110–160 ms, agora 45–75 ms.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
