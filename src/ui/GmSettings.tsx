@@ -3,7 +3,7 @@ import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, replaceCampaign } from '../core/net'
 import { leaveTable } from './Lobby'
 import { exportFile, listBackups, readFile, replaceAll, saveCampaign } from '../core/persist'
-import { CLASSES, migrate } from '../core/rules'
+import { CLASSES, CLASS_TABLE, migrate } from '../core/rules'
 import { getSession, toast, useSession } from '../core/store'
 import type { Grid, Perms } from '../core/types'
 import { Field, Sigil } from './ui'
@@ -304,7 +304,9 @@ function ClassNotes() {
     <section className="flex flex-col gap-2">
       <h3 className="text-lg">Progressão das classes</h3>
       <p className="text-xs text-cinza">
-        Anote o que cada classe ganha em cada nível, a partir da tabela do livro. Na subida de nível isso já aparece preenchido. O que os jogadores escreverem ao subir também fica guardado aqui.
+        {CLASS_TABLE[cls]
+          ? 'Esta classe já tem a tabela do livro (aparece em cinza e na subida de nível). Escreva só se a sua mesa quiser trocar algum nível.'
+          : 'Anote o que cada classe ganha em cada nível, a partir da tabela do livro. Na subida de nível isso já aparece preenchido. O que os jogadores escreverem ao subir também fica guardado aqui.'}
       </p>
       <label>
         <span className="label">Classe</span>
@@ -314,12 +316,18 @@ function ClassNotes() {
           ))}
         </select>
       </label>
-      <p className="text-xs text-cinza num">{filled}/20 níveis anotados</p>
+      {!CLASS_TABLE[cls] && <p className="text-xs text-cinza num">{filled}/20 níveis anotados</p>}
       <div className="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1">
         {Array.from({ length: 20 }, (_, i) => i + 1).map((l) => (
           <label key={`${cls}-${l}`} className="grid grid-cols-[2.5rem_1fr] items-center gap-2">
             <span className="num text-sm text-cinza">{l}º</span>
-            <Field value={notes?.[cls]?.[l] ?? ''} onCommit={(text) => dispatch({ type: 'classNotes/set', cls, level: l, text: text.trim() })} className="field min-h-8" aria-label={`${cls}, ${l}º nível`} />
+            <Field
+              value={notes?.[cls]?.[l] ?? ''}
+              onCommit={(text) => dispatch({ type: 'classNotes/set', cls, level: l, text: text.trim() })}
+              className="field min-h-8"
+              placeholder={CLASS_TABLE[cls]?.[l - 1]}
+              aria-label={`${cls}, ${l}º nível`}
+            />
           </label>
         ))}
       </div>

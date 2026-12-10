@@ -5,7 +5,7 @@ import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
 import { saveAsset, saveBackup, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
-import { REST, attackBonus, levelGains, multiplyDice, pmLimit, restGains, sign, uid, type RestKind } from './rules'
+import { CLASS_TABLE, REST, attackBonus, levelGains, multiplyDice, pmLimit, restGains, sign, uid, type RestKind } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
 import { SCENE_ACTIONS, type Action, type Attack, type Campaign, type Character, type Id, type LogEntry, type SceneAction, type Spell } from './types'
 
@@ -354,7 +354,7 @@ function applyLevelUp(pid: Id, charId: Id, abilities: unknown) {
   const powers = [...ch.powers, ...texts.map(([lvl, t]) => ({ id: uid('po_'), name: `Nível ${lvl}: ${t.split('\n')[0].slice(0, 60)}`, cost: 0, text: t }))]
   hostDispatch({ type: 'char/patch', id: ch.id, patch: { pv: Math.min(ch.pvMax, ch.pv + g.pv), pm: Math.min(ch.pmMax, ch.pm + g.pm), powers, pendingLevelUp: undefined } })
   // a mesa aprende: o que foi anotado para este nível da classe aparece pronto para o próximo personagem
-  if (ch.className && g.known)
+  if (ch.className && g.known && !CLASS_TABLE[ch.className]) // classe com tabela do livro não precisa aprender
     for (const [lvl, t] of texts) if (!c.classNotes?.[ch.className]?.[lvl]) hostDispatch({ type: 'classNotes/set', cls: ch.className, level: lvl, text: t })
   hostDispatch({
     type: 'log/push',

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, CLASSES, DEITIES, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
+import { ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
@@ -582,6 +582,32 @@ function VisionBlock({ ch, can, patch }: TabProps) {
   )
 }
 
+/** Tabela da classe: o que ganha em cada nível, com o nível atual aceso e o próximo à vista. */
+function ClassTable({ cls, level }: { cls: string; level: number }) {
+  const rows = CLASS_TABLE[cls]
+  const next = rows[level] // índice = próximo nível
+  return (
+    <details className="mt-1">
+      <summary className="cursor-pointer">
+        Tabela do {cls}
+        {next && (
+          <span className="text-tinta">
+            {' '}· no {level + 1}º nível: {next}
+          </span>
+        )}
+      </summary>
+      <ol className="mt-1 border border-tinta/30">
+        {rows.map((r, i) => (
+          <li key={i} className={`flex gap-2 px-2 py-0.5 ${i + 1 === level ? 'bg-ocre/25 font-bold text-tinta' : i % 2 ? 'bg-tinta/5' : ''}`}>
+            <span className="num w-8 shrink-0">{i + 1}º</span>
+            <span>{r}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
 /** Uma noite de descanso: escolhe a qualidade, vê quanto recupera e aplica (a mesa fica sabendo). */
 function RestBox({ ch }: { ch: Character }) {
   const [open, setOpen] = useState(false)
@@ -633,6 +659,7 @@ function StatusTab(props: TabProps) {
           <p>
             Pela classe ({ch.className}): {klass.pv1} PV + Con no 1º nível, +{klass.pv} PV + Con por nível; {klass.pm} PM por nível.
           </p>
+          {CLASS_TABLE[ch.className!] && <ClassTable cls={ch.className!} level={ch.level} />}
           <div className="grid grid-cols-2 gap-3 mt-1">
             <label>
               <span className="label">PV extras (raça, poderes)</span>

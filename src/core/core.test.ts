@@ -733,3 +733,16 @@ describe('descanso, XP e limite de PM', () => {
     expect(c.tokens[t.id].threat?.nd).toBe('5')
   })
 })
+
+import { CLASS_TABLE } from './rules'
+describe('tabelas das classes', () => {
+  it('20 níveis por classe, com as linhas do livro', () => {
+    expect(Object.keys(CLASS_TABLE)).toHaveLength(10)
+    for (const rows of Object.values(CLASS_TABLE)) expect(rows).toHaveLength(20)
+    expect(CLASS_TABLE.Arcanista[4]).toBe('Magias (2º círculo), poder de arcanista')
+    expect(CLASS_TABLE.Arcanista[1]).toBe('Poder de arcanista')
+    expect(CLASS_TABLE.Bárbaro[10]).toBe('Fúria +4, poder de bárbaro, redução de dano 6')
+    expect(CLASS_TABLE.Druida[0]).toBe('Devoto, empatia selvagem, magias (1º círculo)')
+    expect(CLASS_TABLE.Inventor[19]).toBe('Obra-prima, poder de inventor')
+  })
+})

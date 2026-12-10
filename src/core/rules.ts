@@ -75,6 +75,24 @@ export const CLASSES: Record<string, { pv1: number; pv: number; pm: number; attr
 }
 
 /**
+ * O que cada classe ganha em cada nível (Tabelas 1-5 a 1-14 do livro básico): só os nomes das habilidades.
+ * Níveis sem destaque dão um "Poder de <classe>". Ladino, Lutador, Nobre e Paladino ainda faltam.
+ */
+const table = (cls: string, levels: Record<number, string>) => Array.from({ length: 20 }, (_, i) => levels[i + 1] ?? `Poder de ${cls}`)
+export const CLASS_TABLE: Record<string, string[]> = {
+  Arcanista: table("arcanista", { 1: "Caminho do arcanista, magias (1º círculo)", 5: "Magias (2º círculo), poder de arcanista", 9: "Magias (3º círculo), poder de arcanista", 13: "Magias (4º círculo), poder de arcanista", 17: "Magias (5º círculo), poder de arcanista", 20: "Alta arcana, poder de arcanista" }),
+  Bárbaro: table("bárbaro", { 1: "Fúria +2", 3: "Instinto selvagem +1, poder de bárbaro", 5: "Poder de bárbaro, redução de dano 2", 6: "Fúria +3, poder de bárbaro", 8: "Poder de bárbaro, redução de dano 4", 9: "Instinto selvagem +2, poder de bárbaro", 11: "Fúria +4, poder de bárbaro, redução de dano 6", 14: "Poder de bárbaro, redução de dano 8", 15: "Instinto selvagem +3, poder de bárbaro", 16: "Fúria +5, poder de bárbaro", 17: "Poder de bárbaro, redução de dano 10", 20: "Fúria titânica, poder de bárbaro" }),
+  Bardo: table("bardo", { 1: "Inspiração +1, magias (1º círculo)", 2: "Poder de bardo, eclético", 5: "Inspiração +2, poder de bardo", 6: "Magias (2º círculo), poder de bardo", 9: "Inspiração +3, poder de bardo", 10: "Magias (3º círculo), poder de bardo", 13: "Inspiração +4, poder de bardo", 14: "Magias (4º círculo), poder de bardo", 17: "Inspiração +5, poder de bardo", 20: "Artista completo, poder de bardo" }),
+  Bucaneiro: table("bucaneiro", { 1: "Audácia, insolência", 2: "Evasão, poder de bucaneiro", 3: "Esquiva sagaz +1, poder de bucaneiro", 5: "Panache, poder de bucaneiro", 7: "Esquiva sagaz +2, poder de bucaneiro", 10: "Evasão aprimorada, poder de bucaneiro", 11: "Esquiva sagaz +3, poder de bucaneiro", 15: "Esquiva sagaz +4, poder de bucaneiro", 19: "Esquiva sagaz +5, poder de bucaneiro", 20: "Poder de bucaneiro, sorte de Nimb" }),
+  Caçador: table("caçador", { 1: "Marca da presa +1d4, rastreador", 3: "Explorador, poder de caçador", 5: "Caminho do explorador, marca da presa +1d8, poder de caçador", 7: "Explorador, poder de caçador", 9: "Marca da presa +1d12, poder de caçador", 11: "Explorador, poder de caçador", 13: "Marca da presa +2d8, poder de caçador", 15: "Explorador, poder de caçador", 17: "Marca da presa +2d10, poder de caçador", 19: "Explorador, poder de caçador", 20: "Mestre caçador, poder de caçador" }),
+  Cavaleiro: table("cavaleiro", { 1: "Baluarte +2, código de honra", 2: "Duelo +2, poder de cavaleiro", 5: "Caminho do cavaleiro, baluarte +4, poder de cavaleiro", 7: "Baluarte (aliados adjacentes), duelo +3, poder de cavaleiro", 9: "Baluarte +6, poder de cavaleiro", 11: "Poder de cavaleiro, resoluto", 12: "Duelo +4, poder de cavaleiro", 13: "Baluarte +8, poder de cavaleiro", 15: "Baluarte (aliados em alcance curto), poder de cavaleiro", 17: "Baluarte +10, duelo +5, poder de cavaleiro", 20: "Bravura final, poder de cavaleiro" }),
+  Clérigo: table("clérigo", { 1: "Devoto, magias (1º círculo)", 5: "Magias (2º círculo), poder de clérigo", 9: "Magias (3º círculo), poder de clérigo", 13: "Magias (4º círculo), poder de clérigo", 17: "Magias (5º círculo), poder de clérigo", 20: "Mão da divindade, poder de clérigo" }),
+  Druida: table("druida", { 1: "Devoto, empatia selvagem, magias (1º círculo)", 2: "Caminho dos ermos, poder de druida", 6: "Magias (2º círculo), poder de druida", 10: "Magias (3º círculo), poder de druida", 14: "Magias (4º círculo), poder de druida", 20: "Força da natureza, poder de druida" }),
+  Guerreiro: table("guerreiro", { 1: "Ataque especial +4", 3: "Durão, poder de guerreiro", 5: "Ataque especial +8, poder de guerreiro", 6: "Ataque extra, poder de guerreiro", 9: "Ataque especial +12, poder de guerreiro", 13: "Ataque especial +16, poder de guerreiro", 17: "Ataque especial +20, poder de guerreiro", 20: "Campeão, poder de guerreiro" }),
+  Inventor: table("inventor", { 1: "Engenhosidade, protótipo", 2: "Fabricar item superior (1 melhoria), poder de inventor", 3: "Comerciante, poder de inventor", 5: "Fabricar item superior (2 melhorias), poder de inventor", 7: "Encontrar fraqueza, poder de inventor", 8: "Fabricar item superior (3 melhorias), poder de inventor", 9: "Fabricar item mágico (menor), poder de inventor", 10: "Olho do dragão, poder de inventor", 11: "Fabricar item superior (4 melhorias), poder de inventor", 13: "Fabricar item mágico (médio), poder de inventor", 17: "Fabricar item mágico (maior), poder de inventor", 20: "Obra-prima, poder de inventor" }),
+}
+
+/**
  * Raças (Tabela 1-2 do livro básico). mods: o que a raça soma sempre.
  * choose: raças em que o jogador escolhe atributos diferentes para +1 (except: o que não pode).
  */

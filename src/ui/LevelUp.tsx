@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { intent } from '../core/net'
 import { GM } from '../core/reducer'
-import { CLASSES, levelGains, sign, trainingBonus } from '../core/rules'
+import { CLASSES, CLASS_TABLE, levelGains, sign, trainingBonus } from '../core/rules'
 import { setSession, useSession } from '../core/store'
 import type { Character } from '../core/types'
 
@@ -34,7 +34,9 @@ function LevelUpDialog({ ch, notes, onLater }: { ch: Character; notes?: Record<n
   const { from, to } = ch.pendingLevelUp!
   const g = levelGains(ch, from, to)
   const levels = Array.from({ length: to - from }, (_, i) => from + 1 + i)
-  const [texts, setTexts] = useState<Record<number, string>>(() => Object.fromEntries(levels.map((l) => [l, notes?.[l] ?? ''])))
+  const book = CLASS_TABLE[ch.className ?? '']
+  // o que a mesa anotou vale mais; senão, a linha da tabela do livro
+  const [texts, setTexts] = useState<Record<number, string>>(() => Object.fromEntries(levels.map((l) => [l, notes?.[l] || book?.[l - 1] || ''])))
   const k = CLASSES[ch.className ?? '']
   const halfFrom = Math.floor(from / 2), halfTo = Math.floor(to / 2)
   const trainFrom = trainingBonus(from), trainTo = trainingBonus(to)
@@ -63,11 +65,15 @@ function LevelUpDialog({ ch, notes, onLater }: { ch: Character; notes?: Record<n
         <div className="flex flex-col gap-2">
           <h3 className="text-lg">Habilidades e poderes de classe</h3>
           <p className="text-xs text-cinza">
-            Confira a tabela da classe no livro. Quando ela disser “Poder de {ch.className || 'classe'}”, escolha um da lista e escreva aqui. O que a mesa já anotou para este nível aparece pronto.
+            {book
+              ? `Já vem a linha da tabela do ${ch.className}. Onde diz “poder de ${(ch.className ?? "").toLowerCase()}”, troque pelo poder que escolheu (ele vira um poder na ficha).`
+              : `Confira a tabela da classe no livro. Quando ela disser “Poder de ${ch.className || 'classe'}”, escolha um da lista e escreva aqui. O que a mesa já anotou para este nível aparece pronto.`}
           </p>
           {levels.map((l) => (
             <label key={l}>
-              <span className="label">{l}º nível</span>
+              <span className="label">
+                {l}º nível{book && <span className="normal-case text-cinza"> · tabela: {book[l - 1]}</span>}
+              </span>
               <textarea
                 className="field min-h-14 resize-y"
                 rows={2}

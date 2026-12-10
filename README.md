@@ -149,6 +149,12 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Aprimoramentos e limite de PM** (aba Magias): cada magia pode ter aprimoramentos (PM a mais e o que muda). Ao lançar, você soma quantos quiser; o total não passa do limite de PM (o nível), mas o custo básico sempre pode ser pago. O Mestre confere de novo antes de gastar os PM.
 - **Origens e deuses em lista**: as 35 origens e os 20 deuses do Panteão aparecem ao digitar (dá para escrever outro). Com uma divindade escolhida, aparece o campo "obrigações e restrições" do devoto.
 
+### Etapa 18: tabelas das classes
+- As tabelas de progressão (Tabelas 1-5 a 1-14) de Arcanista, Bárbaro, Bardo, Bucaneiro, Caçador, Cavaleiro, Clérigo, Druida, Guerreiro e Inventor estão no site, só com os nomes das habilidades.
+- **Na ficha** (aba Status): "Tabela da classe" mostra os 20 níveis, com o nível atual aceso e o que vem no próximo.
+- **Na subida de nível**: cada nível já vem com a linha da tabela. Onde diz "poder de …", o jogador troca pelo poder que escolheu, e isso vira um poder na ficha.
+- Ladino, Lutador, Nobre e Paladino continuam com as anotações da mesa (Configurar mesa → Progressão das classes) até as tabelas deles entrarem.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
