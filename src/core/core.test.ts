@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isFormula, roll } from './dice'
 import { applyPatches, diff } from './diff'
-import { GM, allowed, reduce, viewFor, viewForToken } from './reducer'
+import { GM, allowed, assetRefs, reduce, viewFor, viewForToken } from './reducer'
 import { newCampaign, newCharacter, newToken, skillBonus } from './rules'
 import type { Action } from './types'
 
@@ -596,5 +596,26 @@ describe('portas, tochas e tamanho do mapa', () => {
     expect(c.walls[0]).toEqual([0, 0, 200, 0])
     expect(c.markers.m_1.points).toEqual([200, 200, 270, 200])
     expect(c.fog.ops[0].points).toEqual([0, 0, 100, 100])
+  })
+})
+
+describe('mapa escondido de verdade', () => {
+  it('com névoa, o jogador recebe só os pedaços revelados ou vistos, nunca a imagem inteira', () => {
+    let c = newCampaign('x')
+    const tiles = { of: 'a_map', w: 1024, h: 1024, size: 512, ids: ['a_t0', 'a_t1', 'a_t2', 'a_t3'] }
+    c = reduce(c, { type: 'scene/patch', patch: { mapAsset: 'a_map', tiles } })
+    expect(viewFor(c, 'p1').scene.mapAsset).toBe('a_map') // sem névoa nem cone: o mapa inteiro
+    c = reduce(c, { type: 'fog/set', fog: { enabled: true, ops: [{ mode: 'reveal', kind: 'rect', points: [10, 10, 100, 100] }] } })
+    let v = viewFor(c, 'p1')
+    expect(v.scene.mapAsset).toBeUndefined()
+    expect(v.scene.tiles?.ids).toEqual(['a_t0', '', '', ''])
+    expect(assetRefs(v)).not.toContain('a_map')
+    expect(assetRefs(v)).toContain('a_t0')
+    // cone: o que o token vê agora abre o pedaço de baixo à direita
+    c = reduce(c, { type: 'scene/patch', patch: { vision: true } })
+    c = reduce(c, { type: 'token/upsert', token: { ...newToken('Ayla', 800, 800), controlledBy: ['p1'], vision: { angle: 60, range: 3 } } })
+    v = viewFor(c, 'p1')
+    expect(v.scene.tiles?.ids[3]).toBe('a_t3')
+    expect(viewFor(c, 'p2').scene.tiles?.ids[3]).toBe('') // outro jogador não
   })
 })

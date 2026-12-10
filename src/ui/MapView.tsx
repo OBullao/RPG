@@ -75,8 +75,9 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const mapImg = useImage(c.scene.mapAsset ? assets[c.scene.mapAsset] : undefined)
   const [mapDrag, setMapDrag] = useState<number | null>(null) // tamanho do mapa enquanto o Mestre arrasta o canto
   const mapScale = mapDrag ?? c.scene.mapScale
-  const mapW = mapImg ? mapImg.width * mapScale : 2100
-  const mapH = mapImg ? mapImg.height * mapScale : 1400
+  const tiles = !c.scene.mapAsset ? c.scene.tiles : undefined // jogador com névoa/cone: só os pedaços que já viu
+  const mapW = mapImg ? mapImg.width * mapScale : tiles ? tiles.w * mapScale : 2100
+  const mapH = mapImg ? mapImg.height * mapScale : tiles ? tiles.h * mapScale : 1400
   viewport.current = { ...view, ...size }
   const canPing = realGm || c.perms.ping
   const canRuler = realGm || c.perms.ruler
@@ -89,7 +90,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
 
   // enquadra o mapa quando ele muda
   const fitted = useRef('')
-  const fitKey = `${c.sceneId}|${c.scene.mapAsset}|${!!mapImg}`
+  const fitKey = `${c.sceneId}|${c.scene.mapAsset}|${!!mapImg || !!tiles}`
   const fit = () => {
     const k = Math.min(size.w / mapW, size.h / mapH) * 0.95
     setView({ scale: k, x: (size.w - mapW * k) / 2, y: (size.h - mapH * k) / 2 })
@@ -472,6 +473,11 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         >
           <Layer listening={false}>
             {mapImg ? <KImage image={mapImg} width={mapW} height={mapH} /> : <Rect width={mapW} height={mapH} fill="#16191d" />}
+            {tiles?.ids.map((id, i) => {
+              const cols = Math.ceil(tiles.w / tiles.size)
+              const side = tiles.size * mapScale
+              return id ? <Tile key={id} src={assets[id]} x={(i % cols) * side} y={Math.floor(i / cols) * side} k={mapScale} /> : null
+            })}
             {g.show && (
               <Shape
                 stroke={g.color}
@@ -751,13 +757,18 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       </div>
       {/* escuridão nas bordas: a mesa é iluminada só pela lamparina */}
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 55%, #00000099 100%)' }} />
-      {!c.scene.mapAsset && (
+      {!c.scene.mapAsset && !tiles && (
         <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-cinza px-6">
           {isGm ? 'Carregue um mapa em “Configurar mesa”, ou use a grade vazia.' : 'O Mestre ainda não carregou um mapa.'}
         </p>
       )}
     </div>
   )
+}
+
+function Tile({ src, x, y, k }: { src?: string; x: number; y: number; k: number }) {
+  const img = useImage(src)
+  return img ? <KImage image={img} x={x} y={y} width={img.width * k} height={img.height * k} /> : null
 }
 
 function drawGrid(ctx: Konva.Context, g: Grid, w: number, h: number) {

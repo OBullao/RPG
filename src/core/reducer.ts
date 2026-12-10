@@ -2,7 +2,7 @@
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged } from './fog'
 import { CONDITIONS, MARKERS, tokenBars, uid, withAuto } from './rules'
-import type { Action, Campaign, Character, Explored, Id, Marker, SceneAction, SceneData, Token } from './types'
+import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
 import { cellKey, explore, exploreCell, pointSeen, seenBy, sightOf } from './vision'
 
 export const GM = 'gm'
@@ -307,6 +307,41 @@ function exploredOf(e: Explored | undefined, pid: Id) {
 }
 const NO_WALLS: number[][] = []
 
+const bbox = (p: number[], pad = 0) => {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (let i = 0; i + 1 < p.length; i += 2) (x0 = Math.min(x0, p[i])), (x1 = Math.max(x1, p[i])), (y0 = Math.min(y0, p[i + 1])), (y1 = Math.max(y1, p[i + 1]))
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad]
+}
+
+/**
+ * Mapa com névoa ou cone: o jogador não recebe a imagem inteira, só os pedaços que tocam o que ele já viu,
+ * o que ele vê agora e o que o Mestre revelou (assim não dá para espiar a parte coberta).
+ */
+function sceneFor(c: Campaign, sight: number[][] | undefined, mine: Record<string, 1> | undefined): Scene {
+  const s = c.scene
+  const t = s.tiles
+  if ((!c.fog.enabled && !s.vision) || !t || t.of !== s.mapAsset) return s
+  const k = s.mapScale
+  const side = t.size * k // lado de um pedaço no mapa
+  const cols = Math.ceil(t.w / t.size)
+  const rows = Math.ceil(t.h / t.size)
+  const show = new Set<number>()
+  const area = ([x0, y0, x1, y1]: number[]) => {
+    for (let cx = Math.max(0, Math.floor(x0 / side)); cx <= Math.min(cols - 1, Math.floor(x1 / side)); cx++)
+      for (let cy = Math.max(0, Math.floor(y0 / side)); cy <= Math.min(rows - 1, Math.floor(y1 / side)); cy++) show.add(cy * cols + cx)
+  }
+  if (c.fog.enabled) c.fog.ops.filter((o: FogOp) => o.mode === 'reveal').forEach((o) => area(bbox(o.points, o.kind === 'brush' ? (o.size ?? 100) / 2 : 0)))
+  sight?.forEach((p) => area(bbox(p)))
+  if (mine) {
+    const cell = exploreCell(s.grid)
+    for (const key of Object.keys(mine)) {
+      const [cx, cy] = key.split(',').map(Number)
+      area([cx * cell, cy * cell, (cx + 1) * cell, (cy + 1) * cell])
+    }
+  }
+  return { ...s, mapAsset: undefined, tiles: { ...t, ids: t.ids.map((id, i) => (show.has(i) ? id : '')) } }
+}
+
 export function viewFor(c: Campaign, pid: Id): Campaign {
   if (pid === GM) return c
   const { secrets: _secrets, gmNotes: _notes, bestiary: _beasts, doors: _doors, ...rest } = c
@@ -344,7 +379,7 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   const entries = c.initiative.entries.filter((e) => !(e.tokenId && c.tokens[e.tokenId]?.layer === 'gm'))
   const initiative =
     entries.length === c.initiative.entries.length ? c.initiative : { ...c.initiative, entries, turn: entries.findIndex((e) => e.id === activeId) }
-  return { ...rest, scenes: NO_SCENES, walls: NO_WALLS, sight, explored: mine ? { [pid]: mine } : NO_EXPLORED, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden && (!e.to || e.to === pid || e.authorId === pid)) }
+  return { ...rest, scene: sceneFor(c, sight, mine), scenes: NO_SCENES, walls: NO_WALLS, sight, explored: mine ? { [pid]: mine } : NO_EXPLORED, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden && (!e.to || e.to === pid || e.authorId === pid)) }
 }
 
 /** Mestre olhando pelos olhos de um token só (até um inimigo oculto): o token vira do "observador" e o resto segue a visão do jogador. */
@@ -360,6 +395,7 @@ export function viewForToken(c: Campaign, id: Id): Campaign {
 export function assetRefs(c: Campaign): Id[] {
   const ids = [
     c.scene.mapAsset,
+    ...(c.scene.tiles && !c.scene.mapAsset ? c.scene.tiles.ids : []),
     c.audio?.track,
     ...Object.values(c.tokens).map((t) => t.asset),
     ...Object.values(c.characters).map((ch) => ch.portrait),

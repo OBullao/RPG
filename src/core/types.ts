@@ -14,7 +14,17 @@ export type Grid = {
   offsetY: number
 }
 
-export type Scene = { mapAsset?: Id; mapScale: number; grid: Grid; vision?: boolean /* cone de visão ligado neste mapa */; dark?: boolean /* mapa escuro: sem visão no escuro, 1/3 do alcance */ }
+/** O mapa cortado em pedaços (w × h px da imagem, pedaços de size px, linha a linha). Jogador só recebe os pedaços que já viu. */
+export type MapTiles = { of: Id; w: number; h: number; size: number; ids: Id[] }
+
+export type Scene = {
+  mapAsset?: Id
+  mapScale: number
+  grid: Grid
+  vision?: boolean // cone de visão ligado neste mapa
+  dark?: boolean // mapa escuro: sem visão no escuro, 1/3 do alcance
+  tiles?: MapTiles // feito sozinho no navegador do Mestre a partir de mapAsset
+}
 
 export type Bars = { pv: number; pvMax: number; pm: number; pmMax: number }
 

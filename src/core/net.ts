@@ -405,6 +405,11 @@ export function intent(i: Intent) {
   else send(hostConn, { t: 'intent', i })
 }
 
+/** Mudança feita pelo próprio sistema no Mestre (ex.: cortar o mapa em pedaços): não entra no desfazer. */
+export function systemDispatch(a: Action) {
+  if (isGm()) hostDispatch(a)
+}
+
 export function sendEvent(e: Ev) {
   emitLocal(e)
   if (isGm()) relay(e, null)

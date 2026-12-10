@@ -22,6 +22,7 @@ import Sheet from './Sheet'
 import TokenInspector from './TokenInspector'
 import { ScenesButton } from './Scenes'
 import { editCampaign, useEditCampaign } from './useMap'
+import { useMapTiles } from './useMapTiles'
 
 const wide = () => matchMedia('(min-width: 1024px)').matches
 
@@ -43,6 +44,7 @@ type RightTab = 'ficha' | 'pistas' | 'notas'
 
 export default function Table() {
   const isGm = useSession((s) => s.me === GM)
+  useMapTiles()
   const perms = useSession((s) => s.campaign!.perms)
   const [tool, setTool] = useState<Tool>('select')
   const [fog, setFog] = useState<FogSettings>({ mode: 'reveal', kind: 'brush', cells: 2 })
