@@ -1,7 +1,7 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged, opCovers } from './fog'
-import { CONDITIONS, MARKERS, tokenBars, uid, withAuto } from './rules'
+import { CONDITIONS, MARKERS, ORIGIN_BENEFITS, toggleOriginBenefit, tokenBars, uid, withAuto } from './rules'
 import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
 import { cellKey, controllers, explore, exploreCell, pathBetween, pointSeen, seenBy, sightOf, tokenMemory, torchOf } from './vision'
 
@@ -67,6 +67,11 @@ export function allowed(c: Campaign, pid: Id, a: Action): boolean {
       const ch = a.char
       return isObj(ch) && typeof ch.id === 'string' && !c.characters[ch.id] && ch.owner === pid && ch.npc === false &&
         ch.locked === false && typeof ch.name === 'string' && isObj(ch.attrs) && isObj(ch.skills)
+    }
+    case 'char/originPick': {
+      const ch = c.characters[a.id]
+      const b = ch?.origin ? ORIGIN_BENEFITS[ch.origin] : undefined
+      return !!ch && !!b && ch.owner === pid && !ch.npc && !ch.locked && (a.kind === 'pericia' ? b.skills : b.powers).includes(a.benefit)
     }
     case 'char/patch': {
       const ch = c.characters[a.id]
@@ -240,6 +245,10 @@ export function reduce(c: Campaign, a: Action): Campaign {
     case 'char/patch': {
       const ch = c.characters[a.id]
       return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...withAuto(ch, a.patch) } } } : c
+    }
+    case 'char/originPick': {
+      const ch = c.characters[a.id]
+      return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...toggleOriginBenefit(ch, a.kind, a.benefit) } } } : c
     }
     case 'char/remove': {
       // desliga a ficha dos tokens em todos os mapas

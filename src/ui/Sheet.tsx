@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
+import { AMNESIC_NOTE, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
@@ -273,7 +273,20 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
   const listed = (k: 'origin' | 'deity', label: string, ph: string, options: string[]) => (
     <label>
       <span className="label">{label}</span>
-      <Field value={ch[k] ?? ''} onCommit={(v) => patch({ [k]: v.trim() })} disabled={!can(k)} className="paper-field" placeholder={can(k) ? ph : ''} list={`t20-${k}`} autoComplete="off" />
+      <Field
+        value={ch[k] ?? ''}
+        onCommit={(v) => {
+          const val = v.trim()
+          if (k !== 'origin') return patch({ [k]: val })
+          if (ch.originPicks?.length && !confirm(`Trocar a origem desfaz os benefícios de ${ch.origin} (${ch.originPicks.map((x) => x.split(':')[1]).join(', ')}). Continuar?`)) return
+          patch({ origin: val }) // o resto (desfazer a anterior) acontece no Mestre
+        }}
+        disabled={!can(k)}
+        className="paper-field"
+        placeholder={can(k) ? ph : ''}
+        list={`t20-${k}`}
+        autoComplete="off"
+      />
       <datalist id={`t20-${k}`}>
         {options.map((o) => (
           <option key={o} value={o} />
@@ -296,12 +309,52 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
         </select>
       </label>
       <XpField ch={ch} can={can} patch={patch} />
+      {ch.origin && ORIGIN_BENEFITS[ch.origin] && <OriginBenefits ch={ch} can={can} />}
       {ch.deity && (
         <label className="col-span-3">
           <span className="label">Devoto de {ch.deity}: obrigações e restrições (com suas palavras)</span>
           <TextArea value={ch.devotion ?? ''} onCommit={(devotion) => patch({ devotion })} disabled={!can('devotion')} className="paper-field min-h-12 resize-y" rows={2} />
         </label>
       )}
+    </div>
+  )
+}
+
+/** Benefícios da origem (Tabela 1-19): dois à escolha, entre perícias e poderes. Perícia já treinada por outro motivo fica apagada. */
+function OriginBenefits({ ch, can }: Pick<TabProps, 'ch' | 'can'>) {
+  const b = ORIGIN_BENEFITS[ch.origin!]
+  const picks = ch.originPicks ?? []
+  const editable = can('skills') && can('powers')
+  const chip = (kind: 'pericia' | 'poder', name: string) => {
+    const on = picks.includes(`${kind}:${name}`)
+    const sk = name.replace(/ \(.+\)$/, '')
+    const taken = kind === 'pericia' && !on && !!ch.skills[sk]?.trained
+    const full = !on && picks.length >= 2
+    return (
+      <button
+        key={kind + name}
+        className={`btn min-h-7 px-2 text-xs ${on ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
+        aria-pressed={on}
+        disabled={!editable || taken || full}
+        title={taken ? 'Já é treinada por outro motivo' : full ? 'Já escolheu os dois' : undefined}
+        onClick={() => dispatch({ type: 'char/originPick', id: ch.id, kind, benefit: name })}
+      >
+        {name}
+      </button>
+    )
+  }
+  return (
+    <div className="col-span-3 mt-1">
+      <span className="label">
+        Benefícios de {ch.origin}: escolha 2 <span className="num">({picks.length}/2)</span>
+      </span>
+      {ch.origin === 'Amnésico' && <p className="text-xs text-tinta-clara mb-1">{AMNESIC_NOTE}</p>}
+      <div className="flex flex-wrap gap-1 items-center">
+        {b.skills.length > 0 && <span className="text-xs text-tinta-clara">perícias</span>}
+        {b.skills.map((n) => chip('pericia', n))}
+        <span className="text-xs text-tinta-clara ml-1">poderes</span>
+        {b.powers.map((n) => chip('poder', n))}
+      </div>
     </div>
   )
 }
@@ -347,10 +400,24 @@ function RaceField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
 function Reminders({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
   const race = ch.raceChoice && can('attrs') ? RACES.find((r) => r.name === ch.race) : undefined
   const klass = ch.classChoice && can('skills') ? CLASSES[ch.className ?? ''] : undefined
-  if (!race?.choose && !klass) return null
+  const origin = ch.originChoice && can('skills') && ch.origin && ORIGIN_BENEFITS[ch.origin] ? ch.origin : undefined
+  if (!race?.choose && !klass && !origin) return null
   return (
     <div className="fixed left-4 bottom-4 max-lg:bottom-16 z-40 flex flex-col gap-2 w-[min(360px,calc(100vw-32px))]" role="status" aria-live="polite">
       {race?.choose && <RaceChoice key={ch.id + ch.race} ch={ch} count={race.choose.count} except={race.choose.except} patch={patch} />}
+      {origin && (
+        <div className="frame lit p-3 text-sm levelup-in">
+          <p className="gotica text-lg">{ch.name}: benefícios de {origin}</p>
+          <p className="mt-1">
+            {origin === 'Amnésico'
+              ? AMNESIC_NOTE
+              : 'Escolha 2 benefícios da origem, no topo da ficha: duas perícias, dois poderes ou um de cada. Perícia vira treinada e poder entra na ficha.'}
+          </p>
+          <div className="flex mt-2">
+            <button className="btn min-h-7 ml-auto" onClick={() => patch({ originChoice: undefined })}>Entendi</button>
+          </div>
+        </div>
+      )}
       {klass && (
         <div className="frame lit p-3 text-sm levelup-in">
           <p className="gotica text-lg">{ch.name}: perícias de {ch.className}</p>

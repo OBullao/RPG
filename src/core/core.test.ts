@@ -737,12 +737,41 @@ describe('descanso, XP e limite de PM', () => {
 import { CLASS_TABLE } from './rules'
 describe('tabelas das classes', () => {
   it('20 níveis por classe, com as linhas do livro', () => {
-    expect(Object.keys(CLASS_TABLE)).toHaveLength(10)
+    expect(Object.keys(CLASS_TABLE)).toHaveLength(14)
+    expect(CLASS_TABLE.Ladino[19]).toBe('A pessoa certa para o trabalho, poder de ladino')
+    expect(CLASS_TABLE.Paladino[0]).toBe('Abençoado, código do herói, golpe divino (+1d8)')
+    expect(CLASS_TABLE.Nobre[6]).toBe('Poder de nobre')
     for (const rows of Object.values(CLASS_TABLE)) expect(rows).toHaveLength(20)
     expect(CLASS_TABLE.Arcanista[4]).toBe('Magias (2º círculo), poder de arcanista')
     expect(CLASS_TABLE.Arcanista[1]).toBe('Poder de arcanista')
     expect(CLASS_TABLE.Bárbaro[10]).toBe('Fúria +4, poder de bárbaro, redução de dano 6')
     expect(CLASS_TABLE.Druida[0]).toBe('Devoto, empatia selvagem, magias (1º círculo)')
     expect(CLASS_TABLE.Inventor[19]).toBe('Obra-prima, poder de inventor')
+  })
+})
+
+import { ORIGIN_BENEFITS, changeOrigin, toggleOriginBenefit } from './rules'
+describe('benefícios de origem', () => {
+  it('dois à escolha: perícia vira treinada, poder entra na ficha; trocar de origem desfaz', () => {
+    expect(Object.keys(ORIGIN_BENEFITS)).toHaveLength(35)
+    let ch = { ...newCharacter('Pivas', 'p1') }
+    ch = { ...ch, ...changeOrigin(ch, 'Eremita') }
+    expect(ch.originChoice).toBe(true)
+    ch = { ...ch, ...toggleOriginBenefit(ch, 'pericia', 'Religião') }
+    ch = { ...ch, ...toggleOriginBenefit(ch, 'poder', 'Busca Interior') }
+    expect(ch.skills.Religião.trained).toBe(true)
+    expect(ch.powers.map((p) => [p.name, p.tag])).toEqual([['Busca Interior', 'Origem: Eremita']])
+    expect(ch.originChoice).toBeUndefined()
+    expect(toggleOriginBenefit(ch, 'pericia', 'Misticismo')).toEqual({}) // já tem dois
+    ch = { ...ch, ...toggleOriginBenefit(ch, 'poder', 'Busca Interior') } // desmarca
+    expect(ch.powers).toHaveLength(0)
+    ch = { ...ch, ...toggleOriginBenefit(ch, 'poder', 'Lobo Solitário') }
+    ch = { ...ch, ...changeOrigin(ch, 'Minerador') }
+    expect(ch.skills.Religião.trained).toBe(false)
+    expect(ch.powers).toHaveLength(0)
+    ch = { ...ch, ...toggleOriginBenefit(ch, 'pericia', 'Ofício (minerador)') }
+    expect([ch.skills.Ofício.trained, ch.craftName]).toEqual([true, 'minerador'])
+    const sold = { ...newCharacter('X', 'p1'), origin: 'Soldado' }
+    expect(toggleOriginBenefit(sold, 'poder', 'um poder de combate a sua escolha').powers?.[0].name).toBe('Poder de combate (escolha qual)')
   })
 })

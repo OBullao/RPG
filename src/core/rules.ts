@@ -75,8 +75,8 @@ export const CLASSES: Record<string, { pv1: number; pv: number; pm: number; attr
 }
 
 /**
- * O que cada classe ganha em cada nível (Tabelas 1-5 a 1-14 do livro básico): só os nomes das habilidades.
- * Níveis sem destaque dão um "Poder de <classe>". Ladino, Lutador, Nobre e Paladino ainda faltam.
+ * O que cada classe ganha em cada nível (Tabelas 1-5 a 1-18 do livro básico): só os nomes das habilidades.
+ * Níveis sem destaque dão um "Poder de <classe>". Tabelas 1-15 a 1-18: Ladino, Lutador, Nobre e Paladino.
  */
 const table = (cls: string, levels: Record<number, string>) => Array.from({ length: 20 }, (_, i) => levels[i + 1] ?? `Poder de ${cls}`)
 export const CLASS_TABLE: Record<string, string[]> = {
@@ -90,6 +90,10 @@ export const CLASS_TABLE: Record<string, string[]> = {
   Druida: table("druida", { 1: "Devoto, empatia selvagem, magias (1º círculo)", 2: "Caminho dos ermos, poder de druida", 6: "Magias (2º círculo), poder de druida", 10: "Magias (3º círculo), poder de druida", 14: "Magias (4º círculo), poder de druida", 20: "Força da natureza, poder de druida" }),
   Guerreiro: table("guerreiro", { 1: "Ataque especial +4", 3: "Durão, poder de guerreiro", 5: "Ataque especial +8, poder de guerreiro", 6: "Ataque extra, poder de guerreiro", 9: "Ataque especial +12, poder de guerreiro", 13: "Ataque especial +16, poder de guerreiro", 17: "Ataque especial +20, poder de guerreiro", 20: "Campeão, poder de guerreiro" }),
   Inventor: table("inventor", { 1: "Engenhosidade, protótipo", 2: "Fabricar item superior (1 melhoria), poder de inventor", 3: "Comerciante, poder de inventor", 5: "Fabricar item superior (2 melhorias), poder de inventor", 7: "Encontrar fraqueza, poder de inventor", 8: "Fabricar item superior (3 melhorias), poder de inventor", 9: "Fabricar item mágico (menor), poder de inventor", 10: "Olho do dragão, poder de inventor", 11: "Fabricar item superior (4 melhorias), poder de inventor", 13: "Fabricar item mágico (médio), poder de inventor", 17: "Fabricar item mágico (maior), poder de inventor", 20: "Obra-prima, poder de inventor" }),
+  Ladino: table("ladino", { 1: "Ataque furtivo +1d6, especialista", 2: "Evasão, poder de ladino", 3: "Ataque furtivo +2d6, poder de ladino", 4: "Esquiva sobrenatural, poder de ladino", 5: "Ataque furtivo +3d6, poder de ladino", 7: "Ataque furtivo +4d6, poder de ladino", 8: "Olhos nas costas, poder de ladino", 9: "Ataque furtivo +5d6, poder de ladino", 10: "Evasão aprimorada, poder de ladino", 11: "Ataque furtivo +6d6, poder de ladino", 13: "Ataque furtivo +7d6, poder de ladino", 15: "Ataque furtivo +8d6, poder de ladino", 17: "Ataque furtivo +9d6, poder de ladino", 19: "Ataque furtivo +10d6, poder de ladino", 20: "A pessoa certa para o trabalho, poder de ladino" }),
+  Lutador: table("lutador", { 1: "Briga (1d6), golpe relâmpago", 3: "Casca grossa (Con), poder de lutador", 5: "Briga (1d8), golpe cruel, poder de lutador", 7: "Casca grossa (Con+1), poder de lutador", 9: "Briga (1d10), golpe violento, poder de lutador", 11: "Casca grossa (Con+2), poder de lutador", 13: "Briga (2d6), poder de lutador", 15: "Casca grossa (Con+3), poder de lutador", 17: "Briga (2d8), poder de lutador", 19: "Casca grossa (Con+4), poder de lutador", 20: "Dono da rua (2d10), poder de lutador" }),
+  Nobre: table("nobre", { 1: "Autoconfiança, espólio, orgulho", 2: "Palavras afiadas (2d6), poder de nobre", 3: "Poder de nobre, riqueza", 4: "Gritar ordens, poder de nobre", 5: "Poder de nobre, presença aristocrática", 6: "Palavras afiadas (4d6), poder de nobre", 10: "Palavras afiadas (6d6), poder de nobre", 14: "Palavras afiadas (8d6), poder de nobre", 18: "Palavras afiadas (10d6), poder de nobre", 20: "Realeza, poder de nobre" }),
+  Paladino: table("paladino", { 1: "Abençoado, código do herói, golpe divino (+1d8)", 2: "Cura pelas mãos (1d8+1 PV), poder de paladino", 3: "Aura sagrada, poder de paladino", 5: "Bênção da justiça, golpe divino (+2d8), poder de paladino", 6: "Cura pelas mãos (2d8+2 PV), poder de paladino", 9: "Golpe divino (+3d8), poder de paladino", 10: "Cura pelas mãos (3d8+3 PV), poder de paladino", 13: "Golpe divino (+4d8), poder de paladino", 14: "Cura pelas mãos (4d8+4 PV), poder de paladino", 17: "Golpe divino (+5d8), poder de paladino", 18: "Cura pelas mãos (5d8+5 PV), poder de paladino", 20: "Poder de paladino, vingador sagrado" }),
 }
 
 /**
@@ -169,6 +173,8 @@ export function withAuto(c: Character, p: Partial<Character>): Partial<Character
     out.raceApplied = { ...def?.mods }
     out.raceChoice = def?.choose ? true : undefined
   }
+  // troca de origem: desfaz os benefícios da anterior e pede a escolha da nova
+  if (typeof p.origin === 'string' && p.origin !== c.origin) Object.assign(out, changeOrigin(c, p.origin))
   const m = classMax({ ...c, ...out })
   if (m && ['xp', 'level', 'attrs', 'className', 'pvBonus', 'pmBonus', 'race'].some((key) => key in p)) {
     Object.assign(out, m)
@@ -332,13 +338,88 @@ export function multiplyDice(formula: string, mult: number) {
 }
 
 export const newAttack = (): Attack => ({ id: uid('at_'), name: 'Novo ataque', skill: 'Luta', bonus: 0, damage: '1d6', crit: 20, mult: 2, type: '' })
-/** Origens do Tormenta20 Jogo do Ano (só os nomes; os benefícios cada um anota). */
-export const ORIGINS = [
-  'Acólito', 'Amigo dos Animais', 'Amnésico', 'Aristocrata', 'Artesão', 'Artista', 'Assistente de Laboratório', 'Batedor', 'Capanga',
-  'Charlatão', 'Circense', 'Criminoso', 'Curandeiro', 'Eremita', 'Escravo', 'Estudioso', 'Fazendeiro', 'Forasteiro', 'Gladiador', 'Guarda',
-  'Herdeiro', 'Herói Camponês', 'Marujo', 'Mateiro', 'Membro de Guilda', 'Mercador', 'Minerador', 'Nômade', 'Pivete', 'Refugiado',
-  'Seguidor', 'Selvagem', 'Soldado', 'Taverneiro', 'Trabalhador',
+/**
+ * Origens (Tabela 1-19): de cada lista, o personagem escolhe dois benefícios — duas perícias, dois poderes ou um de cada.
+ * Amnésico é diferente: o Mestre escolhe uma perícia e um poder, ou fica o poder Lembranças Graduais.
+ */
+const O: [string, string, string][] = [
+  ["Acólito", "Cura, Religião, Vontade", "Medicina, Membro da Igreja, Vontade de Ferro"],
+  ["Amigo dos Animais", "Adestramento, Cavalgar", "Amigo Especial"],
+  ["Amnésico", "", "Lembranças Graduais"],
+  ["Aristocrata", "Diplomacia, Enganação, Nobreza", "Comandar, Sangue Azul"],
+  ["Artesão", "Ofício, Vontade", "Frutos do Trabalho, Sortudo"],
+  ["Artista", "Atuação, Enganação", "Atraente, Dom Artístico, Sortudo, Torcida"],
+  ["Assistente de Laboratório", "Ofício (alquimista), Misticismo", "Esse Cheiro..., Venefício, um poder da Tormenta a sua escolha"],
+  ["Batedor", "Furtividade, Percepção, Sobrevivência", "À Prova de Tudo, Estilo de Disparo, Sentidos Aguçados"],
+  ["Capanga", "Luta, Intimidação", "Confissão, um poder de combate a sua escolha"],
+  ["Charlatão", "Enganação, Jogatina", "Alpinista Social, Aparência Inofensiva, Sortudo"],
+  ["Circense", "Acrobacia, Atuação, Reflexos", "Acrobático, Torcida, Truque de Mágica"],
+  ["Criminoso", "Enganação, Furtividade, Ladinagem", "Punguista, Venefício"],
+  ["Curandeiro", "Cura, Vontade", "Medicina, Médico de Campo, Venefício"],
+  ["Eremita", "Misticismo, Religião, Sobrevivência", "Busca Interior, Lobo Solitário"],
+  ["Escravo", "Atletismo, Fortitude, Furtividade", "Desejo de Liberdade, Vitalidade"],
+  ["Estudioso", "Conhecimento, Guerra, Misticismo", "Aparência Inofensiva, Palpite Fundamentado"],
+  ["Fazendeiro", "Adestramento, Cavalgar, Ofício (fazendeiro), Sobrevivência", "Água no Feijão, Ginete"],
+  ["Forasteiro", "Cavalgar, Pilotagem, Sobrevivência", "Cultura Exótica, Lobo Solitário"],
+  ["Gladiador", "Atuação, Luta", "Atraente, Pão e Circo, Torcida, um poder de combate a sua escolha"],
+  ["Guarda", "Investigação, Luta, Percepção", "Detetive, Investigador, um poder de combate a sua escolha"],
+  ["Herdeiro", "Misticismo, Nobreza, Ofício", "Comandar, Herança"],
+  ["Herói Camponês", "Adestramento, Ofício", "Coração Heroico, Sortudo, Surto Heroico, Torcida"],
+  ["Marujo", "Atletismo, Jogatina, Pilotagem", "Acrobático, Passagem de Navio"],
+  ["Mateiro", "Atletismo, Furtividade, Sobrevivência", "Lobo Solitário, Sentidos Aguçados, Vendedor de Carcaças"],
+  ["Membro de Guilda", "Diplomacia, Enganação, Misticismo, Ofício", "Foco em Perícia, Rede de Contatos"],
+  ["Mercador", "Diplomacia, Intuição, Ofício", "Negociação, Proficiência, Sortudo"],
+  ["Minerador", "Atletismo, Fortitude, Ofício (minerador)", "Ataque Poderoso, Escavador, Sentidos Aguçados"],
+  ["Nômade", "Cavalgar, Pilotagem, Sobrevivência", "Lobo Solitário, Mochileiro, Sentidos Aguçados"],
+  ["Pivete", "Furtividade, Iniciativa, Ladinagem", "Acrobático, Aparência Inofensiva, Quebra-Galho"],
+  ["Refugiado", "Fortitude, Reflexos, Vontade", "Estoico, Vontade de Ferro"],
+  ["Seguidor", "Adestramento, Ofício", "Antigo Mestre, Proficiência, Surto Heroico"],
+  ["Selvagem", "Percepção, Reflexos, Sobrevivência", "Lobo Solitário, Vida Rústica, Vitalidade"],
+  ["Soldado", "Fortitude, Guerra, Luta, Pontaria", "Influência Militar, um poder de combate a sua escolha"],
+  ["Taverneiro", "Diplomacia, Jogatina, Ofício (cozinheiro)", "Gororoba, Proficiência, Vitalidade"],
+  ["Trabalhador", "Atletismo, Fortitude", "Atlético, Esforçado"],
 ]
+const split = (x: string) => x.split(', ').filter(Boolean)
+export const ORIGIN_BENEFITS: Record<string, { skills: string[]; powers: string[] }> = Object.fromEntries(O.map(([n, sk, pw]) => [n, { skills: split(sk), powers: split(pw) }]))
+export const ORIGINS = O.map(([n]) => n)
+export const AMNESIC_NOTE = 'Amnésico: o Mestre escolhe uma perícia e um poder para você, ou você fica com o poder Lembranças Graduais.'
+
+/** Nome do poder na ficha ("um poder de combate a sua escolha" vira um poder para renomear). */
+const originPowerName = (b: string) => (b.startsWith('um poder ') ? `Poder ${b.slice(9).replace(' a sua escolha', '')} (escolha qual)` : b)
+const skillOf = (b: string) => /^(.+?)(?: \((.+)\))?$/.exec(b)!
+
+/** Marca ou desmarca um benefício da origem: perícia vira treinada, poder entra na ficha. Máximo de dois. */
+export function toggleOriginBenefit(ch: Character, kind: 'pericia' | 'poder', b: string): Partial<Character> {
+  const key = `${kind}:${b}`
+  const picks = ch.originPicks ?? []
+  const on = picks.includes(key)
+  if (!on && picks.length >= 2) return {}
+  const tag = `Origem: ${ch.origin}`
+  const next = on ? picks.filter((x) => x !== key) : [...picks, key]
+  const done = { originPicks: next, originChoice: next.length < 2 || undefined }
+  if (kind === 'pericia') {
+    const [, sk, craft] = skillOf(b)
+    const cur = ch.skills[sk] ?? { trained: false, other: 0 }
+    return { ...done, skills: { ...ch.skills, [sk]: { ...cur, trained: !on } }, ...(!on && craft && !ch.craftName ? { craftName: craft } : {}) }
+  }
+  const name = originPowerName(b)
+  const powers = on ? ch.powers.filter((p) => !(p.tag === tag && p.name === name)) : [...ch.powers, { id: uid('po_'), name, cost: 0, text: '', group: 'raca' as const, tag }]
+  return { ...done, powers }
+}
+
+/** Trocar de origem desfaz os benefícios da anterior e pede a escolha da nova. */
+export function changeOrigin(ch: Character, origin: string): Partial<Character> {
+  const tag = `Origem: ${ch.origin}`
+  const skills = { ...ch.skills }
+  for (const key of ch.originPicks ?? []) {
+    const [kind, b] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+    if (kind === 'pericia') {
+      const [, sk] = skillOf(b)
+      if (skills[sk]) skills[sk] = { ...skills[sk], trained: false }
+    }
+  }
+  return { origin, originPicks: undefined, originChoice: ORIGIN_BENEFITS[origin] ? true : undefined, skills, powers: ch.powers.filter((p) => p.tag !== tag) }
+}
 /** Os vinte deuses do Panteão. */
 export const DEITIES = [
   'Aharadak', 'Allihanna', 'Arsenal', 'Azgher', 'Hyninn', 'Kallyadranoch', 'Khalmyr', 'Lena', 'Lin-Wu', 'Marah',

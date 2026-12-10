@@ -153,7 +153,13 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - As tabelas de progressão (Tabelas 1-5 a 1-14) de Arcanista, Bárbaro, Bardo, Bucaneiro, Caçador, Cavaleiro, Clérigo, Druida, Guerreiro e Inventor estão no site, só com os nomes das habilidades.
 - **Na ficha** (aba Status): "Tabela da classe" mostra os 20 níveis, com o nível atual aceso e o que vem no próximo.
 - **Na subida de nível**: cada nível já vem com a linha da tabela. Onde diz "poder de …", o jogador troca pelo poder que escolheu, e isso vira um poder na ficha.
-- Ladino, Lutador, Nobre e Paladino continuam com as anotações da mesa (Configurar mesa → Progressão das classes) até as tabelas deles entrarem.
+- Depois entraram também Ladino, Lutador, Nobre e Paladino (Tabelas 1-15 a 1-18): as 14 classes têm tabela.
+
+### Etapa 19: benefícios de origem
+- Com a origem escolhida, a ficha mostra os benefícios dela (Tabela 1-19): as perícias e os poderes da lista. O jogador marca **dois**: duas perícias, dois poderes ou um de cada.
+- Perícia marcada vira treinada (Ofício já anota qual, como "minerador"). Poder marcado entra em "Habilidades de raça e origem" com a etiqueta da origem. "Um poder de combate a sua escolha" entra como "Poder de combate (escolha qual)", para renomear.
+- Perícia que já é treinada por outro motivo fica apagada. Depois de dois, os outros travam. Trocar de origem desfaz os benefícios da anterior.
+- Um lembrete no canto pede a escolha. Amnésico mostra a regra própria: o Mestre escolhe uma perícia e um poder, ou fica o poder Lembranças Graduais.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.

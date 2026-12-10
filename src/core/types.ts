@@ -122,6 +122,8 @@ export type Character = {
   className?: string // classe(s)
   deity?: string
   devotion?: string // obrigações e restrições do devoto, com as palavras do jogador
+  originPicks?: string[] // benefícios da origem escolhidos ("pericia:Cura", "poder:Medicina"), no máximo dois
+  originChoice?: boolean // origem nova: falta escolher os dois benefícios
   size?: string
   xp?: number
   // defesa por partes: 10 + Des + armadura + escudo + outros (defenseBonus)
@@ -263,3 +265,4 @@ export type Action =
   | { type: 'gmNotes/set'; text: string }
   | { type: 'classNotes/set'; cls: string; level: number; text: string }
   | { type: 'bestiary/set'; id: Id; beast?: Beast }
+  | { type: 'char/originPick'; id: Id; kind: 'pericia' | 'poder'; benefit: string } // feito no Mestre, sobre a ficha atual (cliques rápidos não se perdem)
