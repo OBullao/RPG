@@ -78,8 +78,8 @@ export type SkillState = { trained: boolean; other: number }
 
 export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string }
 /** group 'raca': habilidade de raça ou origem; sem group: habilidade de classe ou poder. */
-export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca' }
-export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string }
+export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca'; tag?: string /* do livro: "Combate", "Concedido: Guerra"… */ }
+export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string; trad?: string /* Arcana, Divina */ }
 export type Item = { id: Id; name: string; qty: number; slots: number; notes: string }
 
 export type Character = {

@@ -137,6 +137,11 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Resetar névoa:** botão na barra do mapa. Apaga a área explorada e cobre o mapa inteiro de novo.
 - **Pincel da névoa:** Revelar abre trechos extras; Ocultar cobre de novo e apaga o explorado daquele trecho. Usar o pincel liga a névoa sozinho.
 
+### Etapa 16: magias e poderes do livro em lista
+- **Magias:** na aba Magias, o campo "Magia do livro" tem as 256 magias (Jogo do Ano, Ameaças de Arton, Deuses de Arton e Heróis de Arton). Digite parte do nome e escolha: ela entra no círculo certo com tradição, escola, execução e custo em PM. Alcance, área e o que faz, cada um anota com suas palavras.
+- **Poderes gerais:** na aba Combate, o campo "Poder geral do livro" tem os 165 poderes de Combate, Destino, Magia (com os aprimoramentos), Concedidos (com os domínios) e da Tormenta. O poder entra com a etiqueta do grupo embaixo do nome.
+- Só os nomes e os dados de referência estão no site; o texto do livro é da editora.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

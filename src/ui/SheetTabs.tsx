@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { intent } from '../core/net'
 import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, sign, spellCost, spellDC } from '../core/rules'
+import { BOOKS, POWERS, SPELLS, powerTag } from '../core/catalog'
+import { toast } from '../core/store'
 import type { Attack, Attr, Item, Power, Spell } from '../core/types'
 import type { TabProps } from './Sheet'
 import { Field, TextArea } from './ui'
@@ -65,7 +67,24 @@ export function CombatTab({ ch, can, patch }: TabProps) {
                 </button>
               )}
             </div>
-            {group === 'classe' && <p className="text-xs text-tinta-clara">Cadastre os seus. Usar gasta os PM e avisa a mesa.</p>}
+            {group === 'classe' && (
+              <>
+                {can('powers') && (
+                  <Pick
+                    id="t20-poderes"
+                    label="Poder geral do livro"
+                    placeholder="Digite: Esquiva, Foco em Arma…"
+                    options={POWERS.map((p) => ({ value: p.name, label: [powerTag(p), BOOKS[p.book]].filter(Boolean).join(' · ') }))}
+                    onPick={(name) => {
+                      const p = POWERS.find((x) => x.name === name)!
+                      if (ch.powers.some((x) => x.name === name)) return toast(`${name} já está na ficha.`)
+                      pow.add({ ...newPower(), name, tag: powerTag(p) })
+                    }}
+                  />
+                )}
+                <p className="text-xs text-tinta-clara">Escolha da lista ou cadastre os seus; o que cada um faz, anote com suas palavras. Usar gasta os PM e avisa a mesa.</p>
+              </>
+            )}
             <div className="flex flex-col gap-2 mt-2">
               {list.length === 0 && <Empty>{empty}</Empty>}
               {list.map((p) => (
@@ -152,6 +171,7 @@ function PowerRow({ p, editable, onChange, onRemove, onUse }: { p: Power; editab
         </button>
         <button className="flex-1 min-w-0 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className="gotica text-lg leading-tight block truncate">{p.name}</span>
+          {p.tag && <span className="text-xs text-tinta-clara block truncate">{p.tag}</span>}
         </button>
         {editable && <EditToggle open={edit} onClick={() => setEdit(!edit)} label={p.name} />}
       </div>
@@ -174,6 +194,37 @@ function PowerRow({ p, editable, onChange, onRemove, onUse }: { p: Power; editab
         </div>
       )}
     </div>
+  )
+}
+
+/** Campo com a lista do livro: digita, escolhe, entra na ficha. */
+function Pick({ id, label, placeholder, options, onPick }: { id: string; label: string; placeholder: string; options: { value: string; label: string }[]; onPick: (value: string) => void }) {
+  const [v, setV] = useState('')
+  const names = new Set(options.map((o) => o.value))
+  const choose = (x: string) => {
+    if (!names.has(x)) return false
+    onPick(x)
+    setV('')
+    return true
+  }
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      <input
+        className="paper-field"
+        list={id}
+        value={v}
+        placeholder={placeholder}
+        onChange={(e) => (choose(e.target.value) ? undefined : setV(e.target.value))}
+        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), choose(v) || toast('Escolha um nome da lista (ou use o botão de criar).'))}
+        autoComplete="off"
+      />
+      <datalist id={id}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value} label={o.label} />
+        ))}
+      </datalist>
+    </label>
   )
 }
 
@@ -201,6 +252,20 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
       <p className="text-xs text-tinta-clara">
         Custo padrão por círculo: 1º 1 PM, 2º 3 PM, 3º 6 PM, 4º 10 PM, 5º 15 PM (dá para mudar em cada magia). Lançar gasta os PM e avisa a mesa.
       </p>
+      {can('spells') && (
+        <Pick
+          id="t20-magias"
+          label="Magia do livro"
+          placeholder="Digite: Bola de Fogo, Curar Ferimentos…"
+          options={SPELLS.map((s) => ({ value: s.name, label: [`${s.circle}º`, s.trad, s.school, s.exec, BOOKS[s.book]].filter(Boolean).join(' · ') }))}
+          onPick={(name) => {
+            const s = SPELLS.find((x) => x.name === name)!
+            if (ch.spells.some((x) => x.name === name)) return toast(`${name} já está na ficha.`)
+            sp.add({ ...newSpell(s.circle), name, school: s.school, exec: s.exec, trad: s.trad, cost: spellCost(s.circle) })
+            toast(`${name} entrou no ${s.circle}º círculo. Anote alcance, área e o que faz com suas palavras.`)
+          }}
+        />
+      )}
       {circles.map((n) => {
         const list = ch.spells.filter((s) => s.circle === n)
         if (!list.length && !can('spells')) return null
@@ -227,7 +292,7 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
 function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; editable: boolean; onChange: (x: Partial<Spell>) => void; onRemove: () => void; onCast: () => void }) {
   const [edit, setEdit] = useState(false)
   const [open, setOpen] = useState(false)
-  const info = [s.school, s.exec, s.range, s.area, s.duration, s.resist && `resistência: ${s.resist}`].filter(Boolean).join(', ')
+  const info = [s.trad, s.school, s.exec, s.range, s.area, s.duration, s.resist && `resistência: ${s.resist}`].filter(Boolean).join(', ')
   return (
     <div className="border border-tinta/40 p-2">
       <div className="flex items-center gap-2">

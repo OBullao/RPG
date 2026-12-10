@@ -692,3 +692,18 @@ describe('exploração contínua', () => {
     expect(c.explored?.p1?.[ahead]).toBeUndefined()
   })
 })
+
+import { POWERS, SPELLS, powerTag } from './catalog'
+describe('listas do livro', () => {
+  it('magias e poderes gerais com os dados de referência', () => {
+    expect(SPELLS.length).toBe(256)
+    expect(SPELLS.every((s) => s.circle >= 1 && s.circle <= 5 && s.school && s.exec && s.trad)).toBe(true)
+    expect(SPELLS.find((s) => s.name === 'Bola de Fogo')).toEqual({ name: 'Bola de Fogo', trad: 'Arcana', circle: 2, school: 'Evocação', exec: 'Padrão', book: '' })
+    expect(SPELLS.find((s) => s.name === 'Arma Mágica')?.trad).toBe('Arcana e Divina')
+    expect(new Set(SPELLS.map((s) => s.name)).size).toBe(SPELLS.length)
+    expect(POWERS.length).toBe(165)
+    expect(powerTag(POWERS.find((p) => p.name === 'Coragem Total')!)).toBe('Concedido: Guerra, Justiça, Honra, Ambição')
+    expect(powerTag(POWERS.find((p) => p.name === 'Magia Ampliada')!)).toBe('Magia: Aprimoramento')
+    expect(POWERS.find((p) => p.name === 'Dois como Um')?.book).toBe('A')
+  })
+})
