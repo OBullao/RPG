@@ -1,30 +1,53 @@
 @import "tailwindcss";
 
-/* Posto avançado numa megaestrutura: grafite e ardósia, uma lanterna âmbar como único calor,
-   verde-pântano para o arcano e o que só o Mestre vê, carmesim para sangue, dourado-pálido para o crítico. */
+/*
+ * Mesa Tormenta: um posto de expedição dentro de uma megaestrutura sem fim.
+ * Pedra entalhada e ferro velho por toda parte; a única luz é a lanterna (âmbar).
+ * Verde-pântano para o arcano e o que é só do Mestre, carmesim para sangue e perigo.
+ * O único papel claro da sala é a crônica da mesa (o log de rolagens).
+ */
 @theme {
-  --color-abismo: #0e1012;
-  --color-fundo: #16191d;
-  --color-pedra: #1d2127;
-  --color-pedra-claro: #262b32;
-  --color-ferro: #2e343d;
-  --color-ferro-claro: #4c5562;
-  --color-osso: #e6e1d6;
-  --color-cinza: #9aa3ae;
+  --color-abismo: #0b0a09;
+  --color-fundo: #12110e;
+  --color-pedra: #191713;
+  --color-pedra-claro: #24211b;
+  --color-ferro: #3d372d;
+  --color-ferro-claro: #655b4b;
+  --color-osso: #e9e0cc;
+  --color-cinza: #a89e8a;
   --color-lamparina: #e5a94c;
   --color-ocre: #d9822b;
   --color-critico: #e6c675;
-  --color-papel: #1a1e23;
-  --color-tinta: #e6e1d6;
-  --color-tinta-clara: #9aa3ae;
+  --color-papel: #181510;
+  --color-tinta: #e9e0cc;
+  --color-tinta-clara: #a89e8a;
   --color-seiva: #a62c2b;
   --color-seiva-claro: #e0635a;
   --color-lodo: #2a6f68;
   --color-lodo-claro: #4a9b8e;
   --color-eter: #4a9b8e;
-  --font-gotica: "Grenze Gotisch", Georgia, serif;
+  --color-pergaminho: #cdbf9f;
+  --color-nanquim: #1e1912;
+  --font-gotica: "IM Fell English SC", "IM Fell English", Georgia, serif;
+  --font-cronica: "IM Fell English", Georgia, serif;
   --font-sans: "Alegreya Sans", system-ui, sans-serif;
-  --font-mono: "Courier Prime", ui-monospace, monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root {
+  /* grão de pedra: pontinhos claros e escuros bem fracos, para a superfície não ficar chapada */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .86 0 0 0 0 .74 0 0 0 -1.6 .9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E");
+  --fibers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .6' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .26 0 0 0 0 .14 0 0 0 -1.4 .85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='.22'/%3E%3C/svg%3E");
+  /* ferragens de canto: um L de ferro em cada canto da laje */
+  --fittings:
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 0 0 / 10px 2px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 0 0 / 2px 10px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 100% 0 / 10px 2px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 100% 0 / 2px 10px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 0 100% / 10px 2px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 0 100% / 2px 10px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 100% 100% / 10px 2px no-repeat,
+    linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)) 100% 100% / 2px 10px no-repeat;
 }
 
 /* base em camada para as classes de componente e utilitárias poderem sobrescrever */
@@ -48,103 +71,160 @@ body {
 input, select, textarea, button { font: inherit; color: inherit; }
 ::placeholder { color: var(--color-cinza); opacity: .55; }
 .paper ::placeholder { color: var(--color-tinta-clara); opacity: .7; }
-.num { font-family: var(--font-mono); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.01em; }
-h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-spacing: 0.01em; margin: 0; }
+.num { font-family: var(--font-mono); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.02em; }
+/* títulos entalhados: versalete de crônica antiga, com uma sombra de baixo-relevo */
+h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 400; letter-spacing: 0.015em; margin: 0; text-shadow: 0 1px 0 #000, 0 -1px 0 #ffffff0d; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--color-ocre); }
 }
 
-/* barras de rolagem de ferro sobre trilho de carvão */
+/* barras de rolagem: corrente de ferro num trilho de pedra */
 ::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-track { background: var(--color-abismo); box-shadow: inset 1px 0 0 var(--color-ferro); }
-::-webkit-scrollbar-thumb { background-color: #343b45; border: 3px solid var(--color-abismo); box-shadow: inset 0 1px 0 #4c5562; }
+::-webkit-scrollbar-thumb { background-color: #3a342a; border: 3px solid var(--color-abismo); box-shadow: inset 0 1px 0 #6b604e; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--color-ocre); }
 ::-webkit-scrollbar-corner { background: var(--color-abismo); }
-@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #343b45 var(--color-abismo); } }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #3a342a var(--color-abismo); } }
 
 @layer components {
-  /* Moldura de ferro: filete duplo e rebites nos cantos. Nada de cantos redondos. */
+  /* Laje de pedra entalhada: grão, luz fraca vinda de cima, chanfro por dentro e ferragens nos cantos. */
   .frame {
     border: 1px solid var(--color-ferro);
-    box-shadow: inset 0 0 0 3px var(--color-pedra), inset 0 0 0 4px #262b32;
+    background: var(--fittings), var(--grain), linear-gradient(180deg, #211e18, var(--color-pedra) 38%, #15130f);
     background-color: var(--color-pedra);
-    background-image:
-      linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)),
-      linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)),
-      linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro)),
-      linear-gradient(var(--color-ferro-claro), var(--color-ferro-claro));
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-    background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+    box-shadow: inset 0 1px 0 #ffffff0d, inset 0 0 0 3px #0000004d, inset 0 0 0 4px #ffffff08, 0 10px 28px -14px #000;
   }
-  /* Pilares e fiadas de pedra ao fundo das barras laterais */
+  /* Paredes da megaestrutura atrás das barras laterais: fiadas enormes e colunas finas que somem no escuro */
   .pillars {
     background-color: var(--color-fundo);
     background-image:
-      repeating-linear-gradient(90deg, transparent 0 71px, #ffffff07 71px 72px, transparent 72px 76px, #ffffff05 76px 77px),
-      repeating-linear-gradient(0deg, transparent 0 143px, #00000040 143px 145px);
+      linear-gradient(180deg, #0b0a09cc, transparent 22%, transparent 78%, #0b0a09cc),
+      repeating-linear-gradient(90deg, transparent 0 63px, #e9e0cc06 63px 64px, transparent 64px 69px, #00000055 69px 70px),
+      repeating-linear-gradient(0deg, transparent 0 187px, #0000006b 187px 190px, #e9e0cc08 190px 191px),
+      var(--grain);
   }
-  /* Luz de lamparina: o que está ativo acende */
+  /* Luz de lanterna: o que está ativo acende */
   .lit {
     border-color: var(--color-lamparina) !important;
-    box-shadow: 0 0 0 1px #e5a94c66, 0 0 28px -6px #d9822b99;
-    background-image: radial-gradient(ellipse at 15% 50%, #e5a94c26, transparent 70%);
+    box-shadow: 0 0 0 1px #e5a94c55, 0 0 30px -8px #d9822bbb, inset 0 0 18px -8px #e5a94c88;
   }
+  .lit:not(.btn):not(.chronicle) { background-image: radial-gradient(ellipse at 15% 50%, #e5a94c26, transparent 70%), var(--grain); }
+  /* Botão: placa de ferro com o nome gravado; aceso, vira um selo de lanterna */
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.4em;
     min-height: 34px; padding: 0 12px;
-    border: 1px solid var(--color-ferro); background-color: var(--color-pedra-claro);
-    /* placa de ferro: luz fina em cima, sombra embaixo */
-    box-shadow: inset 0 1px 0 #ffffff0f, inset 0 -2px 0 #00000059, 0 1px 0 #00000080;
-    cursor: pointer; white-space: nowrap; transition: border-color .15s, background-color .15s, box-shadow .15s;
+    font-family: var(--font-gotica); letter-spacing: .02em;
+    color: var(--color-osso);
+    border: 1px solid #4a4235; border-top-color: #5e5443; border-bottom-color: #1e1b16;
+    background: linear-gradient(180deg, #2c2820, #1f1c17 55%, #191713);
+    box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 0 #0000006b, 0 1px 0 #000000a6;
+    text-shadow: 0 1px 0 #000;
+    cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s, box-shadow .15s, filter .15s;
   }
-  .btn:hover:not(:disabled) { border-color: var(--color-ferro-claro); background-color: #2c323a; box-shadow: inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000059, 0 0 12px -6px #e5a94c99; }
-  .btn:active:not(:disabled) { box-shadow: inset 0 2px 4px #00000099; }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn[aria-pressed="true"] { border-color: var(--color-ocre); color: var(--color-lamparina); background-color: #2a2418; box-shadow: inset 0 -2px 0 var(--color-ocre), 0 0 16px -6px #d9822baa; }
-  .btn-lamp { border-color: var(--color-ocre); color: var(--color-abismo); background: var(--color-ocre); font-weight: 700; }
-  .btn-lamp:hover:not(:disabled) { background: var(--color-lamparina); border-color: var(--color-lamparina); }
-  .btn-danger:hover:not(:disabled) { border-color: var(--color-seiva-claro); color: var(--color-seiva-claro); }
+  .btn:hover:not(:disabled) { border-color: #8a6a3c; color: #f3e6c8; box-shadow: inset 0 1px 0 #ffffff1a, inset 0 -2px 0 #0000006b, 0 0 14px -6px #e5a94caa; }
+  .btn:active:not(:disabled) { box-shadow: inset 0 2px 5px #000000b3; filter: brightness(.95); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; }
+  .btn[aria-pressed="true"], .btn[role="tab"][aria-selected="true"] {
+    color: #f6c879; border-color: var(--color-ocre);
+    background: radial-gradient(ellipse at 50% 120%, #d9822b55, transparent 70%), linear-gradient(180deg, #33281a, #211a12);
+    box-shadow: inset 0 1px 0 #f6c87933, inset 0 -2px 0 var(--color-ocre), 0 0 18px -6px #d9822bcc;
+  }
+  .btn-lamp {
+    color: #1b1209; border-color: #f0b55c; text-shadow: 0 1px 0 #f6c87988;
+    background: radial-gradient(ellipse at 50% 0%, #f6cf8a, transparent 70%), linear-gradient(180deg, #e5a94c, #c4701f);
+    box-shadow: inset 0 1px 0 #fff3, inset 0 -2px 0 #7a3f0e, 0 0 16px -6px #e5a94c;
+  }
+  .btn-lamp:hover:not(:disabled) { color: #120c06; border-color: #f6cf8a; filter: brightness(1.07); }
+  .btn-danger:hover:not(:disabled) { border-color: var(--color-seiva-claro); color: var(--color-seiva-claro); box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 0 #0000006b, 0 0 14px -6px #a62c2bcc; }
+  /* campo: poço cavado na ardósia */
   .field {
     width: 100%; min-height: 34px; padding: 4px 8px;
-    border: 1px solid var(--color-ferro); background-color: var(--color-abismo);
-    box-shadow: inset 0 1px 3px #000000a6; /* cavado na pedra */
+    border: 1px solid #2a251e; border-bottom-color: #4a4235; background-color: #0e0d0b;
+    box-shadow: inset 0 2px 4px #000000b3;
   }
-  .field:focus { border-color: var(--color-ocre); outline: none; box-shadow: inset 0 1px 3px #000000a6, 0 0 0 1px #d9822b55; }
+  .field:focus { border-color: var(--color-ocre); outline: none; box-shadow: inset 0 2px 4px #000000b3, 0 0 0 1px #d9822b55; }
   .field:disabled { opacity: .6; }
+  select.field, select.paper-field { cursor: pointer; }
 
-  /* barras estruturais (topo, abas, rodapé): viga de ferro com rebites e filete duplo */
+  /* Vigas da estrutura (topo, abas, rodapé): ferro rebitado sobre a pedra, com filete âmbar apagado embaixo */
   .ironbar {
-    background-color: var(--color-pedra);
-    background-image:
-      radial-gradient(circle, #4c5562 0 1.5px, transparent 2px),
-      radial-gradient(circle, #4c5562 0 1.5px, transparent 2px),
-      linear-gradient(180deg, #232830, #1a1e23);
-    background-size: 8px 8px, 8px 8px, 100% 100%;
-    background-position: 3px 50%, calc(100% - 3px) 50%, 0 0;
-    background-repeat: no-repeat;
-    box-shadow: inset 0 1px 0 #ffffff0a, 0 1px 0 #0e1012, 0 2px 0 #2e343d;
+    background:
+      radial-gradient(circle, #7a6c56 0 1.6px, #00000000 2.2px) 4px 50% / 8px 8px no-repeat,
+      radial-gradient(circle, #7a6c56 0 1.6px, #00000000 2.2px) calc(100% - 4px) 50% / 8px 8px no-repeat,
+      var(--grain),
+      linear-gradient(180deg, #2a261f, #1a1813 60%, #141210);
+    box-shadow: inset 0 1px 0 #ffffff0f, 0 1px 0 #000, 0 2px 0 #3d372d, 0 3px 0 #d9822b22;
   }
-  /* abas: placas gravadas; a aberta acende como lanterna */
-  [role="tab"] { font-family: var(--font-gotica); font-size: 1.02rem; letter-spacing: .02em; transition: color .15s, box-shadow .2s, background-color .2s; }
-  [role="tab"][aria-selected="true"] { color: var(--color-lamparina); background-image: linear-gradient(0deg, #d9822b2e, transparent 70%); box-shadow: inset 0 -2px 0 var(--color-lamparina), 0 8px 18px -12px #e5a94c; }
+  /* Abas: divisórias de tomo. A aberta sobe, ganha a borda de lanterna e a luz cai sobre ela. */
+  [role="tab"] { font-family: var(--font-gotica); font-size: 1.04rem; letter-spacing: .02em; transition: color .15s, box-shadow .2s, background-color .2s; }
+  [role="tab"]:not(.btn) { position: relative; color: var(--color-cinza); background: linear-gradient(180deg, #1a1813, #131110); box-shadow: inset 1px 0 0 #ffffff07, inset -1px 0 0 #00000080; }
+  [role="tab"]:not(.btn):hover { color: var(--color-osso); }
+  [role="tab"]:not(.btn)[aria-selected="true"] {
+    color: #f6c879; border-color: transparent;
+    background: radial-gradient(ellipse at 50% 0%, #e5a94c40, transparent 75%), linear-gradient(180deg, #2b2418, #1b1812);
+    box-shadow: inset 0 2px 0 var(--color-lamparina), inset 1px 0 0 #e5a94c33, inset -1px 0 0 #e5a94c33, 0 -6px 18px -12px #e5a94c;
+  }
   .label { display: block; font-size: 13px; color: var(--color-cinza); margin-bottom: 2px; }
 
-  /* Papel de caderno de campo, com a borda escurecida pela luz fraca */
+  /* Página de grimório (ficha): papel escuro de expedição, pautado bem de leve, bordas queimadas pela pouca luz */
   .paper {
     background-color: var(--color-papel);
     color: var(--color-tinta);
     background-image:
-      radial-gradient(ellipse at 50% 35%, transparent 55%, #0000004d 100%),
-      repeating-linear-gradient(0deg, transparent 0 27px, #e6e1d609 27px 28px);
+      radial-gradient(ellipse at 50% 30%, transparent 50%, #0000005c 100%),
+      repeating-linear-gradient(0deg, transparent 0 27px, #e9e0cc0a 27px 28px),
+      var(--grain);
   }
   .paper .label { color: var(--color-tinta-clara); }
   .paper-field {
     width: 100%; min-height: 30px; padding: 2px 4px;
-    background: transparent; border: 0; border-bottom: 1px solid #e6e1d633;
+    background: transparent; border: 0; border-bottom: 1px solid #e9e0cc33;
   }
   .paper-field:disabled { border-bottom-style: dotted; opacity: 1; color: var(--color-tinta); }
   .paper-field:focus-visible { outline: 2px solid var(--color-lamparina); outline-offset: 1px; }
-  .paper .btn:not(.btn-lamp):not([aria-pressed="true"]) { background-color: transparent; border-color: #e6e1d633; }
-  .paper .btn:not(.btn-lamp):hover:not(:disabled) { background-color: #e6e1d60d; border-color: var(--color-ferro-claro); }
+  .paper .btn:not(.btn-lamp):not([aria-pressed="true"]) { background: transparent; border-color: #e9e0cc2e; box-shadow: none; }
+  .paper .btn:not(.btn-lamp):hover:not(:disabled) { background-color: #e9e0cc0d; border-color: #8a6a3c; }
+
+  /* Crônica da mesa: cada rolagem é uma entrada de diário em pergaminho; tinta escura, rubricas em ocre e carmesim */
+  .chronicle {
+    position: relative; color: var(--color-nanquim);
+    border: 1px solid #8c7a58; border-left: 3px solid #6b5a3e;
+    background: var(--fibers), radial-gradient(ellipse at 50% 40%, #d8cbad 30%, #bfae8a 100%);
+    background-color: var(--color-pergaminho);
+    box-shadow: 0 1px 0 #000, 0 6px 14px -8px #000, inset 0 0 22px -6px #6b5a3e88;
+  }
+  .chronicle.lit { background: var(--fibers), radial-gradient(ellipse at 70% 50%, #f1dc9a, #d2c19b 55%, #bfae8a 100%); }
+  /* nota na margem da crônica (acertou, errou, magia lançada): itálico de cronista */
+  .chronicle-note { font-family: var(--font-cronica); font-style: italic; font-size: .98rem; color: #d9cfb8; }
+  .chronicle-note summary, .chronicle-note p { font-style: italic; }
+
+  /* amostra de terreno nos botões */
+  .terrain-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #00000080; }
+  .terrain-dificil { background: repeating-linear-gradient(135deg, #8b5e34aa 0 2px, #3a2a1a 2px 5px); }
+  .terrain-agua { background: linear-gradient(180deg, #4a9b8e, #2a6f68); }
+  .terrain-cobertura { background: #7a7062; box-shadow: inset 0 0 0 2px #2a251e, inset 0 0 0 3px #b9ad95; }
+}
+
+/* tinta da crônica: fora das camadas para vencer as cores utilitárias pensadas para o fundo escuro */
+.chronicle .text-cinza { color: #5b4f3c; }
+.chronicle .text-lamparina { color: #8a4510; }
+.chronicle .text-critico { color: #7a5200; text-shadow: 0 0 10px #e6c675; }
+.chronicle .text-seiva-claro { color: #8e1f1d; }
+.chronicle .text-lodo-claro { color: #1f5a53; }
+.chronicle .border-ferro-claro { border-color: #6b5d48; }
+.chronicle .border-ferro { border-color: #a8987a; }
+.chronicle .text-ferro-claro { color: #8c7c62; }
+.chronicle .border-critico { border-color: #a07a10; }
+.chronicle header .font-bold { font-family: var(--font-cronica); font-weight: 400; font-size: 1.05rem; }
+.chronicle.hidden-roll { border-left-color: var(--color-lodo); }
+
+/* Atrás do mapa: o poço sem fundo da megaestrutura. Vigas que descem para o escuro e anéis de algo antigo, quase invisíveis. */
+.abyss {
+  background-color: #070706;
+  background-image:
+    radial-gradient(ellipse at 50% 55%, transparent 30%, #000000d9 95%),
+    repeating-radial-gradient(circle at 50% 58%, transparent 0 118px, #2a6f6826 118px 119px, transparent 119px 240px),
+    repeating-linear-gradient(90deg, transparent 0 211px, #e9e0cc0d 211px 213px, transparent 213px 229px, #e9e0cc08 229px 230px),
+    linear-gradient(180deg, #000, #12110e 40%, #0b0a09);
 }
 
 /* 20 natural: a lamparina chameja. 1 natural: a tinta se espalha. */
@@ -174,7 +254,7 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 @keyframes crit-fade { 0% { opacity: 0 } 8% { opacity: 1 } 84% { opacity: 1 } 100% { opacity: 0 } }
 .crit-art { animation: crit-in 3s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes crit-in { 0% { transform: scale(.55) } 16% { transform: scale(1.06) } 26% { transform: scale(1) } 100% { transform: scale(1.04) } }
-.crit-veil-win { background: radial-gradient(circle at 50% 45%, #f7d44a30, #0e1012cc 70%); }
+.crit-veil-win { background: radial-gradient(circle at 50% 45%, #f7d44a30, #0b0a09cc 70%); }
 .crit-veil-fail { background: radial-gradient(circle at 50% 45%, #a62c2b40, #050607e0 70%); }
 .crit-rays { animation: rays-spin 10s linear infinite; }
 @keyframes rays-spin { to { transform: rotate(360deg) } }
@@ -190,22 +270,22 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 /* Barra de ações do jogador (no espírito de Baldur's Gate 3): quadrinhos com borda de metal e o botão redondo de terminar a vez */
 .action-tile {
   position: relative; width: 64px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: linear-gradient(160deg, #262b32, #16191d 70%); border: 1px solid #2e343d; box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 0 #00000066;
+  background: var(--grain), linear-gradient(160deg, #2a261f, #15130f 70%); border: 1px solid #4a4235; box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 0 #00000080, inset 0 0 0 3px #0000004d;
   transition: border-color .12s, transform .12s, box-shadow .12s;
 }
 .action-tile:hover:not(:disabled) { border-color: #e5a94c; box-shadow: inset 0 1px 0 #ffffff1a, 0 0 10px #e5a94c40; transform: translateY(-1px); }
 .action-tile:active:not(:disabled) { transform: translateY(1px); }
 .action-tile:disabled { opacity: .35; cursor: not-allowed; }
 .action-tile:focus-visible { outline: 2px solid #e5a94c; outline-offset: 1px; }
-.action-tile-name { font-size: 10px; line-height: 1.05; max-width: 60px; max-height: 2.1em; overflow: hidden; text-align: center; color: #e6e1d6; }
+.action-tile-name { font-family: var(--font-gotica); font-size: 11px; line-height: 1.05; max-width: 60px; max-height: 2.1em; overflow: hidden; text-align: center; color: #e9e0cc; }
 .action-tile-badge { position: absolute; top: 1px; right: 2px; font-size: 10px; line-height: 1; color: #e5a94c; }
 .action-tile-badge.teal { color: #4a9b8e; }
 .end-turn {
   width: 84px; height: 84px; border-radius: 9999px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: #9aa3ae; background: radial-gradient(circle at 50% 35%, #262b32, #0e1012 75%); border: 3px solid #2e343d; box-shadow: inset 0 0 0 4px #16191d, inset 0 0 0 5px #2e343d;
+  color: #a89e8a; font-family: var(--font-gotica); background: radial-gradient(circle at 50% 35%, #2a261f, #0b0a09 75%); border: 3px solid #4a4235; box-shadow: inset 0 0 0 4px #15130f, inset 0 0 0 5px #4a4235, 0 0 0 1px #000;
 }
 .end-turn.mine {
-  color: #0e1012; background: radial-gradient(circle at 50% 35%, #f0c072, #d9822b 70%); border-color: #e6c675;
+  color: #0b0a09; background: radial-gradient(circle at 50% 35%, #f0c072, #d9822b 70%); border-color: #e6c675;
   box-shadow: inset 0 0 0 4px #e5a94c, inset 0 0 0 5px #8a4f14, 0 0 22px #e5a94c99; animation: turn-glow 1.8s ease-in-out infinite alternate;
 }
 .end-turn.mine:hover { filter: brightness(1.08); }

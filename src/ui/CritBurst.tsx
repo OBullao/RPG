@@ -42,7 +42,7 @@ export default function CritBurst() {
           fontSize={win ? 150 : 170}
           fontWeight={700}
           fill={win ? '#e6c675' : '#e0635a'}
-          stroke="#0e1012"
+          stroke="#0b0a09"
           strokeWidth={10}
           paintOrder="stroke"
           style={{ filter: `drop-shadow(0 0 18px ${win ? '#f7d44acc' : '#a62c2bcc'})` }}
@@ -51,10 +51,10 @@ export default function CritBurst() {
         </text>
       </svg>
       <div className="relative text-center -mt-2 px-4">
-        <p className={`gotica text-[clamp(1.8rem,5vw,3rem)] leading-none ${win ? 'text-critico' : 'text-seiva-claro'}`} style={{ textShadow: '0 2px 0 #0e1012, 0 0 24px #0e1012' }}>
+        <p className={`gotica text-[clamp(1.8rem,5vw,3rem)] leading-none ${win ? 'text-critico' : 'text-seiva-claro'}`} style={{ textShadow: '0 2px 0 #0b0a09, 0 0 24px #0b0a09' }}>
           {win ? 'Sucesso crítico' : 'Falha crítica'}
         </p>
-        <p className="mt-2 text-osso text-lg" style={{ textShadow: '0 1px 0 #0e1012, 0 0 12px #0e1012' }}>
+        <p className="mt-2 text-osso text-lg" style={{ textShadow: '0 1px 0 #0b0a09, 0 0 12px #0b0a09' }}>
           <strong>{e.author}</strong>
           {e.label ? `: ${e.label.replace(`${e.author}: `, '')}` : ''} <span className="num">({e.roll!.formula} = {e.roll!.total})</span>
         </p>
@@ -110,7 +110,7 @@ function Glory() {
       </g>
       <g className="crit-bolts">
         {bolts.map((a) => (
-          <path key={a} d="M0 -10 L 14 6 L 4 8 L 20 30 L -2 10 L 8 8 Z" fill="#f7d44a" stroke="#0e1012" strokeWidth={2} transform={`rotate(${a} 300 200) translate(300 26) scale(1.6)`} />
+          <path key={a} d="M0 -10 L 14 6 L 4 8 L 20 30 L -2 10 L 8 8 Z" fill="#f7d44a" stroke="#0b0a09" strokeWidth={2} transform={`rotate(${a} 300 200) translate(300 26) scale(1.6)`} />
         ))}
       </g>
     </>
@@ -126,7 +126,7 @@ function Skull() {
         <radialGradient id="crit-blood">
           <stop offset="0" stopColor="#a62c2b" stopOpacity="0.75" />
           <stop offset="0.6" stopColor="#5a1312" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#0e1012" stopOpacity="0" />
+          <stop offset="1" stopColor="#0b0a09" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="crit-bone" cx="0.45" cy="0.35" r="0.7">
           <stop offset="0" stopColor="#d9d0bd" />
@@ -135,20 +135,20 @@ function Skull() {
         </radialGradient>
       </defs>
       <circle cx="300" cy="190" r="200" fill="url(#crit-blood)" />
-      <g className="crit-skull" style={{ transformOrigin: '300px 200px' }} stroke="#0e1012" strokeWidth={5} strokeLinejoin="round">
+      <g className="crit-skull" style={{ transformOrigin: '300px 200px' }} stroke="#0b0a09" strokeWidth={5} strokeLinejoin="round">
         <path
           d="M300 30 C 210 30 150 92 150 170 C 150 206 162 230 180 250 C 192 263 194 278 192 292 L 214 306 L 222 352 L 378 352 L 386 306 L 408 292 C 406 278 408 263 420 250 C 438 230 450 206 450 170 C 450 92 390 30 300 30 Z"
           fill="url(#crit-bone)"
         />
         {/* sombras das maçãs do rosto */}
-        <path d="M186 236 C 206 252 226 256 244 250 L 236 280 C 214 280 196 268 186 236 Z" fill="#0e1012" opacity={0.35} stroke="none" />
-        <path d="M414 236 C 394 252 374 256 356 250 L 364 280 C 386 280 404 268 414 236 Z" fill="#0e1012" opacity={0.35} stroke="none" />
+        <path d="M186 236 C 206 252 226 256 244 250 L 236 280 C 214 280 196 268 186 236 Z" fill="#0b0a09" opacity={0.35} stroke="none" />
+        <path d="M414 236 C 394 252 374 256 356 250 L 364 280 C 386 280 404 268 414 236 Z" fill="#0b0a09" opacity={0.35} stroke="none" />
         {/* órbitas inclinadas para dentro: cara de raiva */}
-        <path d="M204 150 L 284 176 C 290 202 276 224 248 226 C 218 228 200 204 204 150 Z" fill="#0e1012" />
-        <path d="M396 150 L 316 176 C 310 202 324 224 352 226 C 382 228 400 204 396 150 Z" fill="#0e1012" />
+        <path d="M204 150 L 284 176 C 290 202 276 224 248 226 C 218 228 200 204 204 150 Z" fill="#0b0a09" />
+        <path d="M396 150 L 316 176 C 310 202 324 224 352 226 C 382 228 400 204 396 150 Z" fill="#0b0a09" />
         <circle cx="252" cy="196" r="8" fill="#e0635a" stroke="none" className="crit-eye" style={{ filter: 'drop-shadow(0 0 8px #e0635a)' }} />
         <circle cx="348" cy="196" r="8" fill="#e0635a" stroke="none" className="crit-eye" style={{ filter: 'drop-shadow(0 0 8px #e0635a)' }} />
-        <path d="M300 234 L 282 270 C 290 276 297 272 300 264 C 303 272 310 276 318 270 Z" fill="#0e1012" />
+        <path d="M300 234 L 282 270 C 290 276 297 272 300 264 C 303 272 310 276 318 270 Z" fill="#0b0a09" />
         <path d="M214 300 L 386 300" fill="none" strokeWidth={4} />
         <path d={upper} fill="#d9d0bd" strokeWidth={3} />
         <path d="M232 334 L 368 334 M256 322 L 256 352 M280 324 L 280 352 M300 324 L 300 352 M320 324 L 320 352 M344 322 L 344 352" fill="none" strokeWidth={3} />

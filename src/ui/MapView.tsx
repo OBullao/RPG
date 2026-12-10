@@ -1,20 +1,21 @@
 import Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
-import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../core/grid'
+import { cellOf, hexCenter, markerText, metersText, pathCells, snapMarker, terrainExtra } from '../core/grid'
 import { aimAt, aimLabel, aimProblem, reachOf } from '../core/aim'
 import { dispatch, intent, sendEvent } from '../core/net'
 import { ALL, GM, TOKEN_VIEW, VIEWER, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, toast, useSession } from '../core/store'
-import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
+import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, TerrainKind, Token } from '../core/types'
 import { useImage } from './ui'
 import { useMapCampaign } from './useMap'
 import { DEFAULT_FACING, blockers, exploreCell, sightOf, torchOf } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark' | 'wall' | 'calib'
+export type Tool = 'select' | 'ruler' | 'ping' | 'fog' | 'mark' | 'wall' | 'terrain' | 'calib'
+export type TerrainSettings = { kind: TerrainKind | 'apagar' }
 export type WallSettings = { mode: 'draw' | 'erase' | 'door' }
 export type FogSettings = { mode: 'reveal' | 'hide'; kind: 'brush' | 'rect' | 'poly'; cells: number }
 export type MarkSettings = { kind: MarkerKind; shape: MarkerShape }
@@ -47,6 +48,7 @@ type Props = {
   fog: FogSettings
   mark: MarkSettings
   wall: WallSettings
+  terrain: TerrainSettings
   gmLayer: boolean // o que o Mestre cria agora vai para a Camada do Mestre
   selected: Id | null
   onSelect: (id: Id | null) => void
@@ -58,7 +60,7 @@ type Props = {
 
 const DOOR = '#c08a4a'
 
-export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSelect, shareRuler, group, onGroup, onToolDone }: Props) {
+export default function MapView({ tool, fog, mark, wall, terrain, gmLayer, selected, onSelect, shareRuler, group, onGroup, onToolDone }: Props) {
   const c = useMapCampaign()
   const me = useSession((s) => s.me)
   const viewAs = useSession((s) => s.viewAs)
@@ -171,6 +173,8 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
 
   const [ruler, setRuler] = useState<{ points: number[]; live: boolean } | null>(null)
   const [draft, setDraft] = useState<FogOp | null>(null)
+  const [paint, setPaint] = useState<Record<string, TerrainKind | null> | null>(null) // terreno sendo pintado (vai ao soltar)
+  const paintKind = terrain.kind === 'apagar' ? null : terrain.kind
   const [markDraft, setMarkDraft] = useState<Marker | null>(null)
   const [wallDraft, setWallDraft] = useState<number[] | null>(null)
   const [doorDraft, setDoorDraft] = useState<number[] | null>(null)
@@ -244,6 +248,10 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
       drawing.current = true
       return void setBox([p.x, p.y, p.x, p.y])
     }
+    if (tool === 'terrain' && isGm) {
+      drawing.current = true
+      return void setPaint({ [cellOf(g, p.x, p.y).join(',')]: paintKind })
+    }
     if (tool === 'wall' && isGm) {
       const doors = c.doors ?? []
       if (wall.mode === 'erase') {
@@ -298,6 +306,10 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
     const p = rel()
     if (down.current && tool === 'select' && Math.hypot(p.x - down.current.x, p.y - down.current.y) * view.scale > 12) cancelLong()
     if (ruler?.live) setRuler((r) => r && { ...r, points: [...r.points.slice(0, -2), p.x, p.y] })
+    if (paint && drawing.current) {
+      const k = cellOf(g, p.x, p.y).join(',')
+      if (!(k in paint)) setPaint({ ...paint, [k]: paintKind })
+    }
     if (wallDraft) {
       const [x, y] = snapWall(p.x, p.y)
       setWallDraft((w) => w && [w[0], w[1], x, y])
@@ -345,6 +357,10 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         onSelect(markDraft.id)
       }
       setMarkDraft(null)
+    }
+    if (paint && drawing.current) {
+      dispatch({ type: 'scene/patch', patch: { terrain: withPaint(c.scene.terrain, paint) } })
+      setPaint(null)
     }
     drawing.current = false
   }
@@ -421,7 +437,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const tokens = Object.values(c.tokens).sort((a, b) => (a.id === selected ? 1 : b.id === selected ? -1 : b.size - a.size))
   const markers = Object.values(c.markers)
   const fogFill = isGm ? '#0b1917' : '#08090a'
-  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair', wall: wall.mode === 'erase' ? 'not-allowed' : 'crosshair', calib: 'crosshair' }[tool]
+  const cursor = { select: 'default', ruler: 'crosshair', ping: 'pointer', fog: 'crosshair', mark: 'crosshair', wall: wall.mode === 'erase' ? 'not-allowed' : 'crosshair', terrain: 'crosshair', calib: 'crosshair' }[tool]
   const vision = !!c.scene.vision
   const facingOf = (t: Token) => (rot?.id === t.id ? rot.facing : t.facing ?? DEFAULT_FACING)
   // cones que o Mestre vê: dos tokens de jogadores e do selecionado (calculados aqui, com a posição ao vivo do arrasto)
@@ -441,7 +457,17 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const aimAttack = aim ? c.characters[aim.charId]?.attacks.find((x) => x.id === aim.attackId) : undefined
   const aimFrom = aimAttack ? tokens.find((t) => t.characterId === aim!.charId) : undefined
   const aimFromPos = aimFrom && { ...aimFrom, ...posOf(aimFrom) }
-  const aimOf = (to: Token) => aimAt({ grid: g, walls: blockers(c), tokens: tokens.filter((t) => t.layer !== 'gm'), characters: c.characters }, aimAttack!, aimFromPos!, to)
+  const aimOf = (to: Token) =>
+    aimAt(
+      { grid: g, walls: blockers(c), tokens: tokens.filter((t) => t.layer !== 'gm'), characters: c.characters, terrain: c.scene.terrain, noCover: c.noCover, noFlank: c.noFlank },
+      aimAttack!,
+      aimFromPos!,
+      to,
+    )
+  const rulerText = (pts: number[]) => {
+    const extra = terrainExtra(g, pts, c.scene.terrain)
+    return metersText(pathCells(g, pts) + extra, g) + (extra ? ' · com terreno difícil' : '')
+  }
   const aimTo = aimFromPos && hovered && hovered.id !== aimFromPos.id ? hovered : undefined
   const aimNow = aimTo && aimOf(aimTo)
   const aimReach = aimAttack && reachOf(aimAttack)
@@ -453,7 +479,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   }
 
   return (
-    <div ref={wrap} className="absolute inset-0 overflow-hidden bg-abismo" style={{ cursor: aimFrom ? 'crosshair' : cursor, touchAction: 'none' }}>
+    <div ref={wrap} className="absolute inset-0 overflow-hidden abyss" style={{ cursor: aimFrom ? 'crosshair' : cursor, touchAction: 'none' }}>
       {size.w > 0 && (
         <Stage
           ref={stage}
@@ -488,12 +514,13 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           onContextMenu={(e) => e.evt.preventDefault()}
         >
           <Layer listening={false}>
-            {mapImg ? <KImage image={mapImg} width={mapW} height={mapH} /> : <Rect width={mapW} height={mapH} fill="#16191d" />}
+            {mapImg ? <KImage image={mapImg} width={mapW} height={mapH} /> : <Rect width={mapW} height={mapH} fill="#14120f" />}
             {tiles?.ids.map((id, i) => {
               const cols = Math.ceil(tiles.w / tiles.size)
               const side = tiles.size * mapScale
               return id ? <Tile key={id} src={assets[id]} x={(i % cols) * side} y={Math.floor(i / cols) * side} k={mapScale} /> : null
             })}
+            <TerrainShape g={g} terrain={paint ? withPaint(c.scene.terrain, paint) : c.scene.terrain} />
             {g.show && (
               <Shape
                 stroke={g.color}
@@ -623,7 +650,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
 
           {/* fora da visão atual: explorado ou revelado aparece escurecido (e sem tokens, que nem chegam ao jogador) */}
           <Layer listening={false} visible={vision && !isGm} opacity={0.5}>
-            <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0e1012" />
+            <Rect x={-50000} y={-50000} width={100000} height={100000} fill="#0b0a09" />
             {(c.sight ?? []).map((p, i) => (
               <Line key={i} points={p} closed fill="#000" globalCompositeOperation="destination-out" />
             ))}
@@ -678,7 +705,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                         width={s}
                         height={s}
                         cornerRadius={2 / view.scale}
-                        fill={d.open ? '#0e1012' : DOOR}
+                        fill={d.open ? '#0b0a09' : DOOR}
                         stroke={DOOR}
                         strokeWidth={2}
                         strokeScaleEnabled={false}
@@ -706,7 +733,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                 <>
                   {c.walls.map((w, i) => (
                     <Group key={i} listening={false}>
-                      <Line points={w} stroke="#0e1012" strokeWidth={6} strokeScaleEnabled={false} lineCap="round" />
+                      <Line points={w} stroke="#0b0a09" strokeWidth={6} strokeScaleEnabled={false} lineCap="round" />
                       <Line points={w} stroke={wall.mode === 'erase' ? '#d0584f' : GM_LAYER} strokeWidth={3} strokeScaleEnabled={false} lineCap="round" />
                       <Circle x={w[0]} y={w[1]} radius={3.5 / view.scale} fill={GM_LAYER} />
                       <Circle x={w[2]} y={w[3]} radius={3.5 / view.scale} fill={GM_LAYER} />
@@ -715,7 +742,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   {wallDraft && <Line points={wallDraft} stroke={GM_LAYER} strokeWidth={2} dash={[8, 5]} strokeScaleEnabled={false} listening={false} />}
                   {(c.doors ?? []).map((d) => (
                     <Group key={d.id} listening={false}>
-                      <Line points={d.p} stroke="#0e1012" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" />
+                      <Line points={d.p} stroke="#0b0a09" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" />
                       <Line points={d.p} stroke={wall.mode === 'erase' ? '#d0584f' : DOOR} strokeWidth={4} dash={d.open ? [6, 5] : undefined} strokeScaleEnabled={false} lineCap="round" />
                     </Group>
                   ))}
@@ -745,9 +772,9 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
               <Line points={draft.points} closed={draft.kind !== 'brush'} stroke="#7fb4a4" strokeWidth={1.5} dash={[6, 4]} strokeScaleEnabled={false} />
             )}
             {Object.entries(rulers).map(([by, r]) => (
-              <RulerShape key={by} points={r.points} color="#9aa3ae" label={`${r.name}: ${metersText(pathCells(g, r.points), g)}`} scale={view.scale} />
+              <RulerShape key={by} points={r.points} color="#a89e8a" label={`${r.name}: ${rulerText(r.points)}`} scale={view.scale} />
             ))}
-            {ruler && <RulerShape points={ruler.points} color={LAMP} label={metersText(pathCells(g, ruler.points), g)} scale={view.scale} />}
+            {ruler && <RulerShape points={ruler.points} color={LAMP} label={rulerText(ruler.points)} scale={view.scale} />}
             {aimFromPos && aimReach?.m !== undefined &&
               (aimReach.ranged ? [2, 1] : [1]).map((k) => (
                 <Circle
@@ -796,7 +823,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
         <button className="btn min-h-8 w-10 px-0 text-xs" onClick={fit} title="Enquadrar o mapa inteiro (0)" aria-label="Enquadrar o mapa inteiro">⤢</button>
       </div>
       {/* escuridão nas bordas: a mesa é iluminada só pela lamparina */}
-      <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 55%, #00000099 100%)' }} />
+      <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 52%, #000000b3 100%)' }} />
       {!c.scene.mapAsset && !tiles && (
         <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-cinza px-6">
           {isGm ? 'Carregue um mapa em “Configurar mesa”, ou use a grade vazia.' : 'O Mestre ainda não carregou um mapa.'}
@@ -872,7 +899,7 @@ function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMov
   const style = {
     fill: def.color,
     opacity: 1,
-    stroke: selected ? LAMP : m.layer === 'gm' ? GM_LAYER : dark ? '#4c5562' : def.color,
+    stroke: selected ? LAMP : m.layer === 'gm' ? GM_LAYER : dark ? '#655b4b' : def.color,
     strokeWidth: selected ? 3 : 2,
     strokeScaleEnabled: false,
     dash: m.layer === 'gm' || m.kind === 'armadilha' ? [8, 5] : undefined,
@@ -933,13 +960,76 @@ function MarkerNode({ m, g, scale, selected, draggable, listening, onDown, onMov
         width={200 / scale}
         align="center"
         fontSize={12 / scale}
-        fill="#e6e1d6"
+        fill="#e9e0cc"
         shadowColor="#000"
         shadowBlur={4}
         shadowOpacity={1}
         listening={false}
       />
     </Group>
+  )
+}
+
+/** Terreno pintado com o que vai mudar ao soltar o mouse (null apaga). */
+const withPaint = (t: Record<string, TerrainKind> | undefined, paint: Record<string, TerrainKind | null>) => {
+  const out = { ...t }
+  for (const [k, v] of Object.entries(paint)) if (v) out[k] = v
+  else delete out[k]
+  return out
+}
+
+/** Terreno no mapa: difícil com hachura cor de lama, água em verde-pântano com ondas, cobertura como caixote de pedra. */
+const TERRAIN_LOOK: Record<TerrainKind, { fill: string; line: string }> = {
+  dificil: { fill: 'rgba(139,94,52,0.24)', line: 'rgba(217,130,43,0.55)' },
+  agua: { fill: 'rgba(42,111,104,0.38)', line: 'rgba(122,190,178,0.55)' },
+  cobertura: { fill: 'rgba(120,112,98,0.34)', line: 'rgba(230,225,214,0.55)' },
+}
+function TerrainShape({ g, terrain }: { g: Grid; terrain?: Record<string, TerrainKind> }) {
+  const cells = Object.entries(terrain ?? {})
+  if (!cells.length) return null
+  return (
+    <Shape
+      listening={false}
+      perfectDrawEnabled={false}
+      sceneFunc={(kctx) => {
+        const ctx = kctx._context
+        const s = g.size
+        for (const [key, kind] of cells) {
+          const [a, b] = key.split(',').map(Number)
+          const look = TERRAIN_LOOK[kind]
+          if (!look) continue
+          ctx.save()
+          ctx.beginPath()
+          let [x0, y0] = [g.offsetX + a * s, g.offsetY + b * s]
+          if (g.type === 'hex') {
+            const [cx, cy] = hexCenter(g, a, b)
+            const R = s / Math.sqrt(3)
+            for (let i = 0; i < 6; i++) ctx[i ? 'lineTo' : 'moveTo'](cx + R * Math.cos((Math.PI / 3) * i - Math.PI / 6), cy + R * Math.sin((Math.PI / 3) * i - Math.PI / 6))
+            ctx.closePath()
+            ;[x0, y0] = [cx - s / 2, cy - s / 2]
+          } else ctx.rect(x0, y0, s, s)
+          ctx.fillStyle = look.fill
+          ctx.fill()
+          ctx.clip()
+          ctx.strokeStyle = look.line
+          ctx.lineWidth = Math.max(1, s / 40)
+          ctx.beginPath()
+          if (kind === 'dificil') for (let k = -s; k < s; k += s / 4) (ctx.moveTo(x0 + k, y0 + s), ctx.lineTo(x0 + k + s, y0))
+          else if (kind === 'agua')
+            for (let r = 0.3; r < 1; r += 0.35) {
+              ctx.moveTo(x0 + s * 0.12, y0 + s * r)
+              ctx.bezierCurveTo(x0 + s * 0.35, y0 + s * (r - 0.1), x0 + s * 0.55, y0 + s * (r + 0.1), x0 + s * 0.88, y0 + s * r)
+            }
+          else {
+            ctx.rect(x0 + s * 0.18, y0 + s * 0.18, s * 0.64, s * 0.64)
+            ctx.moveTo(x0 + s * 0.18, y0 + s * 0.18)
+            ctx.lineTo(x0 + s * 0.82, y0 + s * 0.82)
+          }
+          ctx.stroke()
+          ctx.restore()
+        }
+      }}
+    />
   )
 }
 
@@ -954,8 +1044,8 @@ function RulerShape({ points, color, label, scale }: { points: number[]; color: 
       <Line points={points} stroke={color} strokeWidth={2} dash={[10, 6]} strokeScaleEnabled={false} />
       {dots}
       <Label x={points[n - 2]} y={points[n - 1] - 12 / scale} scaleX={1 / scale} scaleY={1 / scale}>
-        <Tag fill="#0e1012" stroke={color} strokeWidth={1} pointerDirection="down" pointerWidth={10} pointerHeight={6} />
-        <Text text={label} padding={6} fontSize={14} fill="#e6e1d6" fontFamily="Alegreya Sans" />
+        <Tag fill="#0b0a09" stroke={color} strokeWidth={1} pointerDirection="down" pointerWidth={10} pointerHeight={6} />
+        <Text text={label} padding={6} fontSize={14} fill="#e9e0cc" fontFamily="Alegreya Sans" />
       </Label>
     </Group>
   )
@@ -976,7 +1066,7 @@ function Ping({ x, y, by, scale }: { x: number; y: number; by: string; scale: nu
         <Circle radius={42 / scale} stroke={LAMP} strokeWidth={2} strokeScaleEnabled={false} />
       </Group>
       <Circle radius={5 / scale} fill={LAMP} />
-      <Text text={by} y={10 / scale} x={-60 / scale} width={120 / scale} align="center" fontSize={13 / scale} fill="#e6e1d6" />
+      <Text text={by} y={10 / scale} x={-60 / scale} width={120 / scale} align="center" fontSize={13 / scale} fill="#e9e0cc" />
     </Group>
   )
 }
@@ -1049,7 +1139,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
       )}
       <Circle
         radius={r}
-        fill="#1d2127"
+        fill="#191713"
         stroke={selected ? LAMP : hidden ? GM_LAYER : t.color}
         strokeWidth={selected ? 4 : 3}
         dash={hidden ? [6, 4] : undefined}
@@ -1063,7 +1153,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
           rotation={facing}
           closed
           fill={LAMP}
-          stroke="#0e1012"
+          stroke="#0b0a09"
           strokeWidth={1}
           strokeScaleEnabled={false}
           listening={false}
@@ -1074,7 +1164,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
           <KImage image={image} x={-r} y={-r} width={r * 2} height={r * 2} crop={crop} />
         </Group>
       ) : (
-        <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="Grenze Gotisch" fill="#e6e1d6" listening={false} />
+        <Text text={initials(t.name)} x={-r} y={-r * 0.42} width={r * 2} align="center" fontSize={r * 0.85} fontFamily="IM Fell English SC" fill="#e9e0cc" listening={false} />
       )}
       {conds.length > 0 && (
         <Group y={-r - badge * 0.55} x={-rowW / 2} listening={false}>
@@ -1086,8 +1176,8 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
           ))}
           {conds.length > shown.length && (
             <Group x={shown.length * (badge + 2)}>
-              <Rect width={badge} height={badge} fill="#1d2127" stroke="#4c5562" strokeWidth={1} strokeScaleEnabled={false} />
-              <Text text={`+${conds.length - shown.length}`} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.5} fill="#e6e1d6" />
+              <Rect width={badge} height={badge} fill="#191713" stroke="#655b4b" strokeWidth={1} strokeScaleEnabled={false} />
+              <Text text={`+${conds.length - shown.length}`} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.5} fill="#e9e0cc" />
             </Group>
           )}
         </Group>
@@ -1105,7 +1195,7 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         width={r * 4}
         align="center"
         fontSize={Math.min(13 / scale, r * 0.75)}
-        fill="#e6e1d6"
+        fill="#e9e0cc"
         shadowColor="#000"
         shadowBlur={4}
         shadowOpacity={1}
@@ -1142,12 +1232,12 @@ function MapResize({ imgW, value, scale, onChange }: { imgW: number; value: numb
         onChange(at(e.target.x()), true)
       }}
     >
-      <Line points={[-22 * s, 0, 0, 0, 0, 22 * s]} stroke="#0e1012" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
+      <Line points={[-22 * s, 0, 0, 0, 0, 22 * s]} stroke="#0b0a09" strokeWidth={7} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
       <Line points={[-22 * s, 0, 0, 0, 0, 22 * s]} stroke={LAMP} strokeWidth={4} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
-      <Circle radius={8 * s} fill={LAMP} stroke="#0e1012" strokeWidth={2} strokeScaleEnabled={false} hitStrokeWidth={18} />
+      <Circle radius={8 * s} fill={LAMP} stroke="#0b0a09" strokeWidth={2} strokeScaleEnabled={false} hitStrokeWidth={18} />
       {label && (
         <Label x={-labelW - 14 * s} y={12 * s} listening={false}>
-          <Tag fill="#0e1012" stroke={LAMP} strokeWidth={1} strokeScaleEnabled={false} />
+          <Tag fill="#0b0a09" stroke={LAMP} strokeWidth={1} strokeScaleEnabled={false} />
           <Text text={label} fill="#e8e1d3" fontSize={13 * s} padding={5 * s} fontFamily="ui-monospace, monospace" />
         </Label>
       )}
@@ -1167,7 +1257,7 @@ function RotateHandle({ t, facing, dist, scale, onRotate }: { t: Token; facing: 
         y={at.y}
         radius={9 / scale}
         fill={LAMP}
-        stroke="#0e1012"
+        stroke="#0b0a09"
         strokeWidth={2}
         strokeScaleEnabled={false}
         draggable

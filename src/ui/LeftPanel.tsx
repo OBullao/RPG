@@ -152,7 +152,7 @@ function ChatItem({ e }: { e: LogEntry }) {
 /** Poder usado ou magia lançada: uma linha, com o texto da ficha para abrir. */
 function SystemItem({ e }: { e: LogEntry }) {
   return (
-    <div className={`border-l-2 pl-2 text-sm ${e.hidden ? 'border-lodo' : 'border-eter'}`}>
+    <div className={`chronicle-note border-l-2 pl-2 ${e.hidden ? 'border-lodo' : e.text?.startsWith('Errou') ? 'border-seiva' : e.text?.startsWith('Acertou') ? 'border-ocre' : 'border-eter'}`}>
       {e.detail ? (
         <details>
           <summary className="cursor-pointer italic">
@@ -186,7 +186,7 @@ function RollItem({ e, fresh }: { e: LogEntry; fresh: boolean }) {
   const crit = !rolling && (e.crit || r.nat === 20)
   const fail = !rolling && r.nat === 1
   return (
-    <article className={`frame p-2 ${crit && fresh ? 'flare' : crit ? 'lit' : ''} ${e.hidden ? 'border-lodo' : ''}`}>
+    <article className={`chronicle px-2.5 py-2 ${crit && fresh ? 'flare' : crit ? 'lit' : ''} ${e.hidden ? 'hidden-roll' : ''}`}>
       <header className="flex items-baseline gap-2 text-sm">
         <span className={e.authorId === GM ? 'text-lamparina font-bold' : 'font-bold'}>{e.author}</span>
         {e.label && <span className="text-cinza truncate">{e.label}</span>}

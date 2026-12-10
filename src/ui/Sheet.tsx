@@ -184,7 +184,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-px bg-tinta/25 border-y border-tinta/30" role="tablist">
+        <div className="grid grid-cols-3 gap-px bg-black border-y border-ferro" role="tablist">
           {(
             [
               ['status', 'Status'],
@@ -199,7 +199,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
               key={t}
               role="tab"
               aria-selected={tab === t}
-              className={`py-2 text-sm ${tab === t ? "bg-ocre text-abismo font-bold" : "bg-papel hover:bg-pedra-claro"}`}
+              className="py-2 text-sm"
               onClick={() => setTab(t)}
             >
               {label}

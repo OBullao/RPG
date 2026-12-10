@@ -1,5 +1,5 @@
 // Geometria da grade: quadrada ou hexagonal (pontas para cima). Distâncias em quadrados.
-import type { Grid, MarkerShape } from './types'
+import type { Grid, MarkerShape, TerrainKind } from './types'
 
 const R3 = Math.sqrt(3)
 
@@ -58,6 +58,24 @@ export function pathCells(g: Grid, pts: number[]): number {
     diagonals += d
   }
   return total
+}
+
+/** Quadrados a mais no caminho por terreno difícil ou água: cada quadrado desses em que se entra custa o dobro. */
+export function terrainExtra(g: Grid, pts: number[], terrain?: Record<string, TerrainKind>): number {
+  if (!terrain || pts.length < 4) return 0
+  const seen = new Set([cellOf(g, pts[0], pts[1]).join(',')])
+  let extra = 0
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    const [x0, y0, x1, y1] = [pts[i - 2], pts[i - 1], pts[i], pts[i + 1]]
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (g.size / 4)))
+    for (let k = 1; k <= n; k++) {
+      const key = cellOf(g, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n).join(',')
+      if (seen.has(key)) continue
+      seen.add(key)
+      if (terrain[key] === 'dificil' || terrain[key] === 'agua') extra++
+    }
+  }
+  return extra
 }
 
 export const meters = (cells: number, g: Grid) => `${(cells * g.meters).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`

@@ -17,7 +17,7 @@ import LevelUp from './LevelUp'
 import { HandoutPopup, HandoutsPanel, useUnseenHandouts } from './Handouts'
 import LeftPanel from './LeftPanel'
 import { leaveTable } from './Lobby'
-import MapView, { viewCenter, type FogSettings, type MarkSettings, type Tool, type WallSettings } from './MapView'
+import MapView, { viewCenter, type FogSettings, type MarkSettings, type TerrainSettings, type Tool, type WallSettings } from './MapView'
 import MarkerInspector from './MarkerInspector'
 import Sheet from './Sheet'
 import TokenInspector from './TokenInspector'
@@ -50,6 +50,8 @@ export default function Table() {
   const [fog, setFog] = useState<FogSettings>({ mode: 'reveal', kind: 'brush', cells: 2 })
   const [mark, setMark] = useState<MarkSettings>({ kind: 'fogo', shape: 'circle' })
   const [wall, setWall] = useState<WallSettings>({ mode: 'draw' })
+  const [terrain, setTerrain] = useState<TerrainSettings>({ kind: 'dificil' })
+  const lastScene = useRef<Tool>('fog') // aba Cenário volta para a última ferramenta usada nela
   const viewAs = useSession((s) => s.viewAs)
   const lastTurn = useRef<{ id: Id; facing: number; at: number } | null>(null)
   const [gmLayer, setGmLayer] = useState(false)
@@ -93,6 +95,7 @@ export default function Table() {
       else if (k === 'm' && (isGm || c.perms.markers)) setTool('mark')
       else if (k === 'n' && isGm) setTool('fog')
       else if (k === 'w' && isGm) setTool('wall')
+      else if (k === 't' && isGm) setTool('terrain')
       else if ((k === 'q' || k === 'e') && t && c.scene.vision && canRotate(c, getSession().me, t)) {
         // várias teclas seguidas somam, mesmo antes de a resposta do Mestre chegar
         const last = lastTurn.current
@@ -133,8 +136,10 @@ export default function Table() {
     ...((isGm || perms.ruler ? [['ruler', 'Régua', 'R']] : []) as [Tool, string, string][]),
     ...((isGm || perms.ping ? [['ping', 'Ping', 'P']] : []) as [Tool, string, string][]),
     ...((isGm || perms.markers ? [['mark', 'Marcar', 'M']] : []) as [Tool, string, string][]),
-    ...((isGm ? [['fog', 'Névoa', 'N'], ['wall', 'Visão', 'W']] : []) as [Tool, string, string][]),
+    ...((isGm ? [['fog', 'Cenário', 'N']] : []) as [Tool, string, string][]),
   ]
+  const sceneTool = SCENE_TOOLS.includes(tool)
+  if (sceneTool) lastScene.current = tool
 
   return (
     <div className="h-full flex flex-col">
@@ -151,6 +156,7 @@ export default function Table() {
             fog={fog}
             mark={mark}
             wall={wall}
+            terrain={terrain}
             gmLayer={gmLayer}
             selected={selected}
             onSelect={setSelected}
@@ -165,7 +171,13 @@ export default function Table() {
           <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap items-start gap-2 pointer-events-none">
             <div className="frame flex flex-wrap gap-1 p-1.5 pointer-events-auto max-w-full" role="toolbar" aria-label="Ferramentas do mapa">
               {tools.map(([t, label, key]) => (
-                <button key={t} className="btn" aria-pressed={tool === t} onClick={() => setTool(t)} title={`${label} (${key})`}>
+                <button
+                  key={t}
+                  className="btn"
+                  aria-pressed={t === 'fog' ? sceneTool : tool === t}
+                  onClick={() => setTool(t === 'fog' ? lastScene.current : t)}
+                  title={t === 'fog' ? 'Névoa, paredes e portas, terreno e regras de cobertura e flanquear (N)' : `${label} (${key})`}
+                >
                   {label}
                 </button>
               ))}
@@ -207,8 +219,13 @@ export default function Table() {
                 </label>
               </div>
             )}
-            {tool === 'fog' && isGm && <FogBar fog={fog} setFog={setFog} />}
-            {tool === 'wall' && isGm && <WallBar wall={wall} setWall={setWall} />}
+            {sceneTool && isGm && (
+              <SceneBar tool={tool} setTool={setTool}>
+                {tool === 'fog' && <FogBar fog={fog} setFog={setFog} />}
+                {tool === 'wall' && <WallBar wall={wall} setWall={setWall} />}
+                {tool === 'terrain' && <TerrainBar terrain={terrain} setTerrain={setTerrain} />}
+              </SceneBar>
+            )}
             {tool === 'calib' && isGm && (
               <div className="frame flex flex-wrap items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm max-w-full">
                 <span>
@@ -416,17 +433,86 @@ function MapBanner() {
   )
 }
 
+const SCENE_TOOLS: Tool[] = ['fog', 'wall', 'terrain']
+
+/**
+ * Aba Cenário (antes Névoa e Visão): névoa, paredes e portas, terreno pintado e as regras de combate que dependem do mapa.
+ * Em cima, as divisórias e as chaves gerais; embaixo, as ferramentas da divisória aberta.
+ */
+function SceneBar({ tool, setTool, children }: { tool: Tool; setTool: (t: Tool) => void; children: React.ReactNode }) {
+  const c = useEditCampaign()
+  const live = useSession((s) => s.campaign!)
+  const tabs: [Tool, string, string][] = [
+    ['fog', 'Névoa', 'N'],
+    ['wall', 'Paredes e portas', 'W'],
+    ['terrain', 'Terreno', 'T'],
+  ]
+  return (
+    <div className="frame flex flex-col gap-1 p-1.5 pointer-events-auto max-w-full text-sm">
+      <div className="flex flex-wrap items-center gap-1 max-w-full">
+        <div className="flex gap-1" role="tablist" aria-label="Partes do cenário">
+          {tabs.map(([t, label, key]) => (
+            <button key={t} role="tab" aria-selected={tool === t} className="btn" onClick={() => setTool(t)} title={`${label} (${key})`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="w-px self-stretch bg-ferro mx-1" />
+        <label className="flex items-center gap-1.5 px-1.5">
+          <input type="checkbox" checked={c.fog.enabled} onChange={(e) => dispatch({ type: 'fog/set', fog: { enabled: e.target.checked, ops: c.fog.ops } })} /> Névoa ligada
+        </label>
+        <label className="flex items-center gap-1.5 px-1.5">
+          <input type="checkbox" checked={!!c.scene.vision} onChange={(e) => dispatch({ type: 'scene/patch', patch: { vision: e.target.checked } })} /> Cone de visão
+        </label>
+        <label className="flex items-center gap-1.5 px-1.5" title="Quem não tem visão no escuro fica com 20% do alcance; a tocha ilumina até o alcance dela">
+          <input type="checkbox" checked={!!c.scene.dark} onChange={(e) => dispatch({ type: 'scene/patch', patch: { dark: e.target.checked } })} /> Mapa escuro
+        </label>
+        <span className="w-px self-stretch bg-ferro mx-1" />
+        <label className="flex items-center gap-1.5 px-1.5" title="Obstáculo, criatura ou terreno de cobertura entre quem ataca e o alvo: +5 na Defesa do alvo. Parede no caminho inteiro sempre impede o ataque.">
+          <input type="checkbox" checked={!live.noCover} onChange={(e) => dispatch({ type: 'campaign/patch', patch: { noCover: !e.target.checked } })} /> Cobertura (+5 na Defesa)
+        </label>
+        <label className="flex items-center gap-1.5 px-1.5" title="Atacar corpo a corpo com um aliado também em corpo a corpo do lado oposto do alvo: +2 no ataque. Não vale à distância.">
+          <input type="checkbox" checked={!live.noFlank} onChange={(e) => dispatch({ type: 'campaign/patch', patch: { noFlank: !e.target.checked } })} /> Flanquear (+2 corpo a corpo)
+        </label>
+      </div>
+      <div className="h-px bg-ferro" />
+      {children}
+    </div>
+  )
+}
+
+const TERRAIN_KINDS: [TerrainSettings['kind'], string, string][] = [
+  ['dificil', 'Terreno difícil', 'Mata fechada, escombros, neve funda: andar custa o dobro (cada quadrado conta 3 m).'],
+  ['agua', 'Água', 'Conta como terreno difícil para andar. Nadar pede teste de Atletismo (a penalidade de armadura conta).'],
+  ['cobertura', 'Cobertura', 'Caixotes, muro baixo, carroça: quem está atrás ganha +5 na Defesa contra ataques que passam por aqui. Não tapa a visão.'],
+  ['apagar', 'Apagar', 'Arraste sobre o terreno pintado para apagar.'],
+]
+
+function TerrainBar({ terrain, setTerrain }: { terrain: TerrainSettings; setTerrain: (t: TerrainSettings) => void }) {
+  const c = useEditCampaign()
+  const n = Object.keys(c.scene.terrain ?? {}).length
+  return (
+    <div className="flex flex-wrap items-center gap-1 max-w-full">
+      {TERRAIN_KINDS.map(([k, label, hint]) => (
+        <button key={k} className="btn" aria-pressed={terrain.kind === k} onClick={() => setTerrain({ kind: k })} title={hint}>
+          {k !== 'apagar' && <span className={`terrain-swatch terrain-${k}`} aria-hidden />}
+          {label}
+        </button>
+      ))}
+      {n > 0 && (
+        <button className="btn btn-danger" onClick={() => confirm(`Apagar os ${n} quadrados de terreno deste mapa?`) && dispatch({ type: 'scene/patch', patch: { terrain: {} } })}>
+          Apagar todo o terreno
+        </button>
+      )}
+      <span className="text-cinza px-2">Clique ou arraste pelos quadrados. {TERRAIN_KINDS.find(([k]) => k === terrain.kind)?.[2]}</span>
+    </div>
+  )
+}
+
 function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSettings) => void }) {
   const c = useEditCampaign()
   return (
-    <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm max-w-full">
-      <label className="flex items-center gap-1.5 px-2">
-        <input type="checkbox" checked={!!c.scene.vision} onChange={(e) => dispatch({ type: 'scene/patch', patch: { vision: e.target.checked } })} /> Cone de visão neste mapa
-      </label>
-      <label className="flex items-center gap-1.5 px-2" title="Quem não tem visão no escuro fica com 20% do alcance; a tocha ilumina até o alcance dela">
-        <input type="checkbox" checked={!!c.scene.dark} onChange={(e) => dispatch({ type: 'scene/patch', patch: { dark: e.target.checked } })} /> Mapa escuro
-      </label>
-      <span className="w-px self-stretch bg-ferro mx-1" />
+    <div className="flex flex-wrap items-center gap-1 max-w-full">
       <button className="btn" aria-pressed={wall.mode === 'draw'} onClick={() => setWall({ mode: 'draw' })}>Desenhar paredes</button>
       <button className="btn" aria-pressed={wall.mode === 'door'} onClick={() => setWall({ mode: 'door' })} title="Porta: um trecho que você abre e fecha com um clique (ferramenta Mover)">Pôr porta</button>
       <button className="btn" aria-pressed={wall.mode === 'erase'} onClick={() => setWall({ mode: 'erase' })}>Apagar parede ou porta</button>
@@ -447,14 +533,8 @@ function WallBar({ wall, setWall }: { wall: WallSettings; setWall: (w: WallSetti
 }
 
 function FogBar({ fog, setFog }: { fog: FogSettings; setFog: (f: FogSettings) => void }) {
-  const c = useEditCampaign()
-  const { enabled, ops } = c.fog
   return (
-    <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm">
-      <label className="flex items-center gap-1.5 px-2">
-        <input type="checkbox" checked={enabled} onChange={(e) => dispatch({ type: 'fog/set', fog: { enabled: e.target.checked, ops } })} /> Névoa ligada
-      </label>
-      <span className="w-px self-stretch bg-ferro mx-1" />
+    <div className="flex flex-wrap items-center gap-1 max-w-full">
       {(['reveal', 'hide'] as const).map((m) => (
         <button key={m} className="btn" aria-pressed={fog.mode === m} onClick={() => setFog({ ...fog, mode: m })}>
           {m === 'reveal' ? 'Revelar' : 'Ocultar'}

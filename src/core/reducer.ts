@@ -1,8 +1,10 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
+import { cellBox } from './aim'
 import { fogged, opCovers } from './fog'
+import { cellOf } from './grid'
 import { CONDITIONS, MARKERS, ORIGIN_BENEFITS, SIZE_RULES, toggleOriginBenefit, tokenBars, uid, withAuto } from './rules'
-import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
+import type { Action, Campaign, Character, Explored, FogOp, Grid, Id, Marker, Scene, SceneAction, SceneData, TerrainKind, Token } from './types'
 import { cellKey, controllers, explore, exploreCell, pathBetween, pointSeen, seenBy, sightOf, tokenMemory, torchOf } from './vision'
 
 export const GM = 'gm'
@@ -197,7 +199,12 @@ function rescale(d: SceneData, k: number, grid?: SceneData['scene']['grid'] | Pa
   })
   return {
     ...d,
-    scene: { ...d.scene, mapScale: Math.round(d.scene.mapScale * k * 10000) / 10000, grid: { ...d.scene.grid, ...grid } },
+    scene: {
+      ...d.scene,
+      mapScale: Math.round(d.scene.mapScale * k * 10000) / 10000,
+      grid: { ...d.scene.grid, ...grid },
+      terrain: d.scene.terrain && rescaleTerrain(d.scene.terrain, d.scene.grid, { ...d.scene.grid, ...grid }, k),
+    },
     tokens: mapValues(d.tokens, (t) => ({ ...t, x: s(t.x), y: s(t.y) })),
     markers: mapValues(d.markers, (m) => {
       const [x, y] = [s(m.points[0]), s(m.points[1])]
@@ -208,6 +215,26 @@ function rescale(d: SceneData, k: number, grid?: SceneData['scene']['grid'] | Pa
     fog: { ...d.fog, ops: d.fog.ops.map((o) => ({ ...o, points: sp(o.points), size: o.size && o.size * k })) },
     explored,
   }
+}
+
+/** Terreno pintado acompanha o mapa: cada quadrado novo cujo centro cai dentro do antigo (aumentado ou diminuído) herda o tipo. */
+function rescaleTerrain(t: Record<string, TerrainKind>, from: Grid, to: Grid, k: number) {
+  const out: Record<string, TerrainKind> = {}
+  for (const [key, kind] of Object.entries(t)) {
+    const b = cellBox(from, key).map((v) => v * k)
+    const mid = cellOf(to, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    let any = false
+    if (to.type === 'square') {
+      const [c0, r0] = cellOf(to, b[0], b[1]), [c1, r1] = cellOf(to, b[2], b[3])
+      for (let x = c0; x <= c1; x++)
+        for (let y = r0; y <= r1; y++) {
+          const [cx, cy] = [to.offsetX + (x + 0.5) * to.size, to.offsetY + (y + 0.5) * to.size]
+          if (cx >= b[0] && cx < b[2] && cy >= b[1] && cy < b[3]) (out[`${x},${y}`] = kind), (any = true)
+        }
+    }
+    if (!any) out[mid.join(',')] = kind
+  }
+  return out
 }
 
 export function reduce(c: Campaign, a: Action): Campaign {

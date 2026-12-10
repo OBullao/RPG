@@ -210,7 +210,7 @@ function Garland() {
         const n = Math.round((x1 - x0) / 22)
         return (
           <g key={s}>
-            <path d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} stroke="#0b0d0f" strokeWidth="1.6" fill="none" />
+            <path d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} stroke="#0b0a09" strokeWidth="1.6" fill="none" />
             {Array.from({ length: n - 1 }, (_, i) => {
               const [x, y] = sag(x0, y0, x1, y1, dip, (i + 1) / n)
               const color = BULBS[(i + s) % BULBS.length]
@@ -218,7 +218,7 @@ function Garland() {
                 <g key={i} className="bulb" style={{ animationDelay: `${((i * 7 + s * 3) % 11) * 0.37}s` }}>
                   <circle cx={x} cy={y + 6} r="11" fill={color} opacity="0.22" />
                   <ellipse cx={x} cy={y + 6} rx="3.2" ry="4.6" fill={color} />
-                  <rect x={x - 1.6} y={y - 0.5} width="3.2" height="2.6" fill="#2e343d" />
+                  <rect x={x - 1.6} y={y - 0.5} width="3.2" height="2.6" fill="#3d372d" />
                 </g>
               )
             })}
@@ -240,28 +240,28 @@ function Megastructure({ natal }: { natal: boolean }) {
           <stop offset="1" stopColor="#d9822b" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="abyss" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0.45" stopColor="#0e1012" stopOpacity="0" />
+          <stop offset="0.45" stopColor="#0b0a09" stopOpacity="0" />
           <stop offset="1" stopColor="#050607" stopOpacity="1" />
         </linearGradient>
         <linearGradient id="haze" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#0e1012" stopOpacity="0.96" />
-          <stop offset="0.42" stopColor="#0e1012" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#0e1012" stopOpacity="0" />
+          <stop offset="0" stopColor="#0b0a09" stopOpacity="0.96" />
+          <stop offset="0.42" stopColor="#0b0a09" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#0b0a09" stopOpacity="0" />
         </linearGradient>
         <pattern id="fine" width="24" height="24" patternUnits="userSpaceOnUse">
           <path d="M24 0 V24 M0 24 H24" stroke="#ffffff" strokeOpacity="0.025" fill="none" />
         </pattern>
       </defs>
-      <rect width="1600" height="1000" fill="#0e1012" />
+      <rect width="1600" height="1000" fill="#0b0a09" />
       <rect width="1600" height="1000" fill="url(#fine)" />
       {/* pilares distantes */}
-      <g fill="#15181c">
+      <g fill="#16140f">
         {[620, 760, 905, 1040, 1180, 1330, 1470].map((x, i) => (
           <rect key={x} x={x} y={-20} width={34 + (i % 3) * 10} height={1040} />
         ))}
       </g>
       {/* vigas entre eles */}
-      <g stroke="#1b1f24" strokeWidth="10">
+      <g stroke="#1a1813" strokeWidth="10">
         <path d="M620 210 H1520 M760 470 H1380 M905 690 H1600" />
       </g>
       {/* neve acumulada em cima das vigas */}
@@ -277,17 +277,17 @@ function Megastructure({ natal }: { natal: boolean }) {
           [1260, 150],
         ].map(([x, w]) => (
           <g key={x}>
-            <rect x={x} y={-20} width={w} height={1040} fill="#1a1e23" />
-            <path d={`M${x + 18} -20 V1020 M${x + w - 18} -20 V1020 M${x} 300 H${x + w} M${x} 304 H${x + w} M${x} 760 H${x + w}`} stroke="#272c33" strokeWidth="1.5" />
+            <rect x={x} y={-20} width={w} height={1040} fill="#181510" />
+            <path d={`M${x + 18} -20 V1020 M${x + w - 18} -20 V1020 M${x} 300 H${x + w} M${x} 304 H${x + w} M${x} 760 H${x + w}`} stroke="#2c2720" strokeWidth="1.5" />
           </g>
         ))}
       </g>
       {/* escadaria descendo para o escuro */}
       <path
         d="M1600 520 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26 h-60 v26"
-        stroke="#323840" strokeWidth="2" fill="none"
+        stroke="#3a3329" strokeWidth="2" fill="none"
       />
-      <path d="M1600 548 L880 860" stroke="#22272d" strokeWidth="1" />
+      <path d="M1600 548 L880 860" stroke="#25211b" strokeWidth="1" />
       {/* o posto avançado: uma janela acesa no pilar */}
       <g style={{ animation: 'flicker 5s ease-in-out infinite' }}>
         <circle cx="1320" cy="420" r="230" fill="url(#lamp)" />

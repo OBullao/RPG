@@ -24,7 +24,11 @@ export type Scene = {
   vision?: boolean // cone de visão ligado neste mapa
   dark?: boolean // mapa escuro: sem visão no escuro, sobra 20% do alcance (tocha ajuda)
   tiles?: MapTiles // feito sozinho no navegador do Mestre a partir de mapAsset
+  terrain?: Record<string, TerrainKind> // quadrado "coluna,linha" (na hexagonal, "q,r") → tipo de terreno
 }
+
+/** Terreno pintado no mapa: difícil e água custam o dobro para andar; cobertura dá +5 na Defesa a quem está atrás. */
+export type TerrainKind = 'dificil' | 'agua' | 'cobertura'
 
 export type Bars = { pv: number; pvMax: number; pm: number; pmMax: number }
 
@@ -223,6 +227,8 @@ export type Campaign = {
   gmNotes?: string // só no Mestre
   classNotes?: Record<string, Record<number, string>> // o que cada classe ganha em cada nível, anotado pela mesa
   bestiary?: Record<Id, Beast> // só no Mestre
+  noCover?: boolean // desliga a cobertura automática nos ataques (paredes continuam impedindo)
+  noFlank?: boolean // desliga o flanquear automático
 }
 
 /** Ações que mexem num mapa. Sem `scene`, valem para o mapa que o Mestre está editando (ou o ao vivo). */
@@ -248,7 +254,7 @@ export const SCENE_ACTIONS = new Set(['scene/patch', 'scene/rename', 'token/upse
 
 export type Action =
   | SceneAction
-  | { type: 'campaign/patch'; patch: { name?: string } }
+  | { type: 'campaign/patch'; patch: { name?: string; noCover?: boolean; noFlank?: boolean } }
   | { type: 'scenes/add'; data: SceneData }
   | { type: 'scenes/activate'; id: Id }
   | { type: 'scenes/remove'; id: Id }

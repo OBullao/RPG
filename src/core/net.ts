@@ -305,7 +305,12 @@ function doAttack(pid: Id, c: Campaign, ch: Character, attackId: Id, hidden: boo
   const from = to && Object.values(c.tokens).find((t) => t.characterId === ch.id && t.layer !== 'gm' && t.id !== to.id)
   if (!to || !from) return rollAttack(pid, label, attackBonus(ch, a), a, hidden, push)
   // alcance e o que está no caminho, com as paredes e portas de verdade (o jogador não as recebe)
-  const x = aimAt({ grid: c.scene.grid, walls: blockers(c), tokens: Object.values(c.tokens).filter((t) => t.layer !== 'gm'), characters: c.characters }, a, from, to)
+  const x = aimAt(
+    { grid: c.scene.grid, walls: blockers(c), tokens: Object.values(c.tokens).filter((t) => t.layer !== 'gm'), characters: c.characters, terrain: c.scene.terrain, noCover: c.noCover, noFlank: c.noFlank },
+    a,
+    from,
+    to,
+  )
   const problem = aimProblem(x, to.name, a.name)
   if (problem) return reply(pid, problem)
   const tch = to.characterId ? c.characters[to.characterId] : undefined
@@ -338,14 +343,17 @@ function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: bo
   }
   if (!a.damage.trim()) return
   const mult = Math.max(2, Math.round(a.mult) || 2)
+  let d: ReturnType<typeof roll>
   try {
-    const d = roll(crit ? multiplyDice(a.damage, mult) : a.damage)
-    const label = `${a.name}: dano${crit ? ` crítico ×${mult}` : ''}${a.type ? ` (${a.type})` : ''}`
-    push({ kind: 'roll', roll: { ...d, nat: undefined }, label: label.slice(0, 60), hidden: hidden || undefined })
+    d = roll(crit ? multiplyDice(a.damage, mult) : a.damage)
   } catch {
-    reply(pid, `O dano de "${a.name}" não é uma fórmula válida (use algo como 1d8+4).`)
+    return reply(pid, `O dano de "${a.name}" não é uma fórmula válida (use algo como 1d8+4).`)
   }
+  const dmg = `${a.name}: dano${crit ? ` crítico ×${mult}` : ''}${a.type ? ` (${a.type})` : ''}`
+  // o dano chega 1,5 s depois do teste: dá tempo de ver se acertou (suspense)
+  window.setTimeout(() => push({ kind: 'roll', roll: { ...d, nat: undefined }, label: dmg.slice(0, 60), hidden: hidden || undefined }), DAMAGE_DELAY)
 }
+const DAMAGE_DELAY = 1500
 
 /**
  * Usar poder ou lançar magia: gasta os PM (temporários primeiro) e registra no log.

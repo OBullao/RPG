@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isFormula, roll } from './dice'
 import { aimAt, aimMods, aimProblem, reachOf } from './aim'
 import { applyPatches, diff } from './diff'
+import { terrainExtra } from './grid'
 import { GM, allowed, assetRefs, reduce, viewFor, viewForToken } from './reducer'
 import { newCampaign, newCharacter, newToken, skillBonus } from './rules'
 import type { Action } from './types'
@@ -836,5 +837,37 @@ describe('mira de ataque', () => {
     expect(wall.total).toBe(true)
     expect(aimProblem(wall, 'Orc', 'Arco')).toContain('parede')
     expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0), [[100, 10, 100, 500]]).cover).toBe(true) // meia parede
+  })
+  it('flanquear: aliado do lado oposto, só corpo a corpo', () => {
+    const orc = tok('o', 1, 0)
+    const ally = (cx: number, cy: number) => tok('al', cx, cy, { controlledBy: ['p2'] })
+    const flank = (a: ReturnType<typeof atk>, cx: number, cy: number, noFlank = false) =>
+      aimAt({ grid: g, walls: [], tokens: [hero, orc, ally(cx, cy)], characters: {}, noFlank }, a, hero, orc).flank
+    expect(flank(atk('corpo a corpo'), 2, 0)).toBe(true) // herói à esquerda, aliado à direita
+    expect(flank(atk('corpo a corpo'), 1, 1)).toBe(false) // aliado embaixo: não é o lado oposto
+    expect(flank(atk('corpo a corpo'), 2, 1)).toBe(false) // diagonal de baixo: também não
+    expect(flank(atk('curto', 'Pontaria'), 2, 0)).toBe(false) // à distância não flanqueia
+    expect(flank(atk('corpo a corpo'), 2, 0, true)).toBe(false) // regra desligada
+    const diag = aimAt({ grid: g, walls: [], tokens: [hero, tok('o', 1, 1), ally(2, 2)], characters: {} }, atk('corpo a corpo'), hero, tok('o', 1, 1))
+    expect(diag.flank).toBe(true) // cantos opostos
+    expect(aimMods(diag)).toMatchObject({ atk: 2 })
+  })
+  it('terreno de cobertura no caminho dá +5; embaixo do alvo não conta', () => {
+    const o = tok('o', 4, 0)
+    const cov = (key: string) => aimAt({ grid: g, walls: [], tokens: [hero, o], characters: {}, terrain: { [key]: 'cobertura' } }, atk('curto', 'Pontaria'), hero, o)
+    expect(cov('2,0').cover).toBe(true)
+    expect(cov('4,0').cover).toBe(false)
+    expect(aimAt({ grid: g, walls: [], tokens: [hero, o], characters: {}, terrain: { '2,0': 'cobertura' }, noCover: true }, atk('curto', 'Pontaria'), hero, o).cover).toBe(false)
+  })
+  it('terreno acompanha o mapa aumentado', () => {
+    let c = newCampaign('T')
+    c = reduce(c, { type: 'scene/patch', patch: { grid: { ...c.scene.grid, offsetX: 0, offsetY: 0 }, terrain: { '1,1': 'agua' } } })
+    expect(Object.keys(reduce(c, { type: 'scene/rescale', k: 2 }).scene.terrain!).sort()).toEqual(['2,2', '2,3', '3,2', '3,3'])
+    expect(reduce(c, { type: 'scene/rescale', k: 0.5 }).scene.terrain).toEqual({ '0,0': 'agua' })
+  })
+  it('régua: terreno difícil e água custam o dobro', () => {
+    const line = [25, 25, 25 + 4 * 50, 25] // 4 quadrados para a direita
+    expect(terrainExtra(g, line, { '2,0': 'dificil', '3,0': 'agua', '9,9': 'dificil' })).toBe(2)
+    expect(terrainExtra(g, line, { '0,0': 'dificil', '2,0': 'cobertura' })).toBe(0) // o quadrado de partida e a cobertura não contam
   })
 })

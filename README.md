@@ -186,6 +186,17 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - O teste vai contra a Defesa da ficha do alvo ou da ficha de ameaça: o log diz "Acertou" ou "Errou" e só rola o dano se acertar (crítico também só se acertar). O número da Defesa aparece só para o Mestre. Alvo sem Defesa: o Mestre decide.
 - "Rolar sem alvo" e Esc continuam valendo.
 
+### Etapa 23: Cenário, terreno, flanquear e o novo visual
+- **Dano com suspense:** o dado de dano sai 1,5 segundo depois do teste de ataque.
+- **Aba Cenário** (o Mestre, tecla N) junta as antigas Névoa e Visão. Em cima: as divisórias Névoa, Paredes e portas e Terreno (tecla T), e as chaves Névoa ligada, Cone de visão, Mapa escuro, **Cobertura** e **Flanquear**.
+- **Terreno pintado** (clique ou arraste pelos quadrados): os jogadores veem.
+  - Terreno difícil: andar custa o dobro (a régua já soma).
+  - Água: conta como terreno difícil; nadar pede teste de Atletismo.
+  - Cobertura (caixote, muro baixo): +5 na Defesa de quem está atrás, sem tapar a visão.
+- **Flanquear (Tormenta20):** atacando corpo a corpo com um aliado também colado no alvo, do lado oposto, +2 no ataque. Não vale à distância. A mira e o log mostram "flanqueando: +2".
+- As chaves Cobertura e Flanquear ligam e desligam as duas regras para a mesa toda (parede no caminho inteiro continua impedindo o ataque).
+- **Visual novo:** pedra entalhada, ferro velho com ferragens nos cantos e luz de lanterna no que está ativo. Títulos, abas e botões em versalete de crônica (IM Fell English), números em fonte mono (IBM Plex Mono). O log virou a crônica da mesa: cada rolagem é uma página de pergaminho. Atrás do mapa, o poço da megaestrutura.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

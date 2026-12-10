@@ -148,7 +148,7 @@ export default function ActionBar() {
         <Tile
           key={name}
           icon="teste"
-          color="#e6e1d6"
+          color="#e9e0cc"
           name={name}
           badge={sign(b)}
           title={`Teste de ${name}: 1d20${sign(b)}${name === 'Iniciativa' ? ' (entra na ordem de iniciativa)' : ''}`}
@@ -212,7 +212,7 @@ function Portrait({ ch, img, conditions, onOpen }: { ch: Character; img?: string
     <div className="flex items-center gap-2 shrink-0">
       <button
         className="relative w-[84px] h-[84px] rounded-full p-[5px] shrink-0"
-        style={{ background: `conic-gradient(${ring} ${pct * 360}deg, #2e343d 0)` }}
+        style={{ background: `conic-gradient(${ring} ${pct * 360}deg, #3d372d 0)` }}
         onClick={onOpen}
         title="Abrir a ficha"
         aria-label={`Abrir a ficha de ${ch.name}`}
