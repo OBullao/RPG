@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { dispatch, intent } from '../core/net'
 import { ALL, canMove } from '../core/reducer'
-import { CONDITIONS, sign, skillBonus, tokenBars, uid } from '../core/rules'
+import { CONDITIONS, ndValue, sign, skillBonus, tokenBars, uid, xpFor } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Token } from '../core/types'
 import { mapApi, viewCenter } from './MapView'
@@ -18,6 +18,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
  */
 export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }: { selected: Id | null; onSelect: (id: Id | null) => void; group: Id[]; onGroup: (ids: Id[]) => void; gmLayer: boolean }) {
   const c = useEditCampaign()
+  const [xpOpen, setXpOpen] = useState(false)
   const [beast, setBeast] = useState('')
   const [qty, setQty] = useState(3)
   const beasts = Object.values(c.bestiary ?? {}).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
@@ -88,6 +89,7 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
 
   return (
     <section className="border-t border-ferro pillars shrink-0" aria-label="Inimigos no mapa">
+      {xpOpen && <XpDialog enemies={all} onClose={() => setXpOpen(false)} />}
       <div className="ironbar flex flex-wrap items-center gap-2 px-3 py-1.5">
         <button className="gotica text-lg flex items-center gap-1" onClick={() => setOpen(false)} aria-expanded>
           Inimigos <span className="num text-sm text-cinza">({all.length})</span> <span aria-hidden="true" className="text-cinza text-sm">▾</span>
@@ -123,6 +125,9 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
             )}
           </span>
         )}
+        <button className="btn min-h-7 text-sm" onClick={() => setXpOpen(true)} title="Depois do combate: ND × 1.000 de cada desafio vencido, dividido pelo grupo">
+          Dar XP
+        </button>
         {list.length > 0 && (
           <>
             <button className="btn min-h-7 text-sm" onClick={rollAll} title="Rola 1d20 + Iniciativa da ficha de cada inimigo da lista e põe na ordem">
@@ -166,7 +171,7 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
                   </button>
                   <button className="flex-1 min-w-0 text-left" onClick={(e) => pick(t, e)} title="Selecionar e centralizar no mapa (Shift + clique: junta vários)">
                     <span className={`block truncate text-sm font-bold ${down ? 'line-through text-seiva-claro' : ''}`}>{t.name}</span>
-                    <span className="block text-[11px] text-cinza">{hidden ? 'oculto dos jogadores' : 'na mesa'}{torchOf(c, t) > 0 ? ', com tocha' : ''}{t.id === activeId ? ', no turno' : ''}</span>
+                    <span className="block text-[11px] text-cinza">{t.threat ? `ND ${t.threat.nd} · Def ${t.threat.defense} · ` : ''}{hidden ? 'oculto dos jogadores' : 'na mesa'}{torchOf(c, t) > 0 ? ', com tocha' : ''}{t.id === activeId ? ', no turno' : ''}</span>
                   </button>
                 </div>
                 {b.pvMax > 0 ? (
@@ -212,5 +217,73 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
         </ul>
       )}
     </section>
+  )
+}
+
+/**
+ * Dar XP depois do combate: cada desafio vencido rende ND × 1.000, dividido igualmente pelo grupo.
+ * Os derrotados (PV 0 ou menos) já vêm marcados; o ND vem da ficha de ameaça e dá para ajustar aqui.
+ */
+function XpDialog({ enemies, onClose }: { enemies: Token[]; onClose: () => void }) {
+  const c = useEditCampaign()
+  const party = Object.values(c.characters).filter((ch) => !ch.npc && ch.owner)
+  const [on, setOn] = useState<Record<Id, boolean>>(() =>
+    Object.fromEntries(enemies.map((t) => {
+      const b = tokenBars(c, t)
+      return [t.id, b.pvMax > 0 && b.pv <= 0]
+    })),
+  )
+  const [nd, setNd] = useState<Record<Id, string>>(() => Object.fromEntries(enemies.map((t) => [t.id, t.threat?.nd ?? ''])))
+  const [who, setWho] = useState<Record<Id, boolean>>(() => Object.fromEntries(party.map((ch) => [ch.id, true])))
+  const [extra, setExtra] = useState('')
+  const picked = party.filter((ch) => who[ch.id])
+  const total = xpFor(enemies.filter((t) => on[t.id]).map((t) => ndValue(nd[t.id]))) + Math.max(0, Math.round(Number(extra) || 0))
+  const share = picked.length ? Math.floor(total / picked.length) : 0
+  const give = () => {
+    for (const ch of picked) dispatch({ type: 'char/patch', id: ch.id, patch: { xp: (ch.xp ?? 0) + share } })
+    dispatch({ type: 'log/push', entry: { id: uid('l_'), at: Date.now(), authorId: 'gm', author: 'Mestre', kind: 'system', text: `O grupo ganhou ${total.toLocaleString('pt-BR')} XP: ${share.toLocaleString('pt-BR')} para cada um (${picked.map((ch) => ch.name).join(', ')}).` } })
+    onClose()
+  }
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-label="Dar XP ao grupo" onClick={onClose}>
+      <div className="frame w-[min(520px,100%)] max-h-[85vh] overflow-y-auto p-4 flex flex-col gap-3 text-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl flex-1">Dar XP ao grupo</h2>
+          <button className="btn px-2" onClick={onClose} aria-label="Fechar">×</button>
+        </div>
+        <p className="text-xs text-cinza">Cada desafio vencido rende ND × 1.000 XP, dividido igualmente entre o grupo. Os derrotados já vêm marcados.</p>
+        <section>
+          <span className="label">Desafios vencidos</span>
+          {enemies.length === 0 && <p className="text-cinza">Nenhum inimigo neste mapa. Use o XP extra.</p>}
+          {enemies.map((t) => (
+            <label key={t.id} className="flex items-center gap-2 py-0.5">
+              <input type="checkbox" checked={!!on[t.id]} onChange={(e) => setOn({ ...on, [t.id]: e.target.checked })} />
+              <span className="flex-1 truncate">{t.name}</span>
+              ND
+              <input className="field num w-16 min-h-7 py-0" value={nd[t.id] ?? ''} onChange={(e) => setNd({ ...nd, [t.id]: e.target.value })} placeholder="1/2" aria-label={`ND de ${t.name}`} />
+              <span className="num w-16 text-right text-cinza">{on[t.id] ? xpFor([ndValue(nd[t.id])]).toLocaleString('pt-BR') : '—'}</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-2 mt-1">
+            <span className="flex-1">XP extra (armadilha, enigma, história)</span>
+            <input className="field num w-24 min-h-7 py-0" inputMode="numeric" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="0" />
+          </label>
+        </section>
+        <section>
+          <span className="label">Quem recebe</span>
+          {party.length === 0 && <p className="text-cinza">Nenhuma ficha de jogador ainda.</p>}
+          <div className="flex flex-wrap gap-x-4">
+            {party.map((ch) => (
+              <label key={ch.id} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={!!who[ch.id]} onChange={(e) => setWho({ ...who, [ch.id]: e.target.checked })} /> {ch.name}
+              </label>
+            ))}
+          </div>
+        </section>
+        <button className="btn btn-lamp" disabled={!share} onClick={give}>
+          Dar <span className="num">{share.toLocaleString('pt-BR')}</span> XP a cada um (total <span className="num">{total.toLocaleString('pt-BR')}</span>)
+        </button>
+      </div>
+    </div>
   )
 }

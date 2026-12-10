@@ -49,6 +49,7 @@ export type Token = {
   darkvision?: boolean // visão no escuro (vale quando o token não tem ficha ligada)
   torch?: boolean // segurando tocha (vale quando o token não tem ficha ligada; com ficha, vale a da ficha)
   torchRange?: number // até onde a tocha ilumina, em metros (padrão 9)
+  threat?: Threat // ficha de ameaça (quando não tem ficha ligada)
 }
 
 /** Porta: um trecho de parede que o Mestre abre e fecha. p = [x1, y1, x2, y2]. */
@@ -79,7 +80,12 @@ export type SkillState = { trained: boolean; other: number }
 export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string }
 /** group 'raca': habilidade de raça ou origem; sem group: habilidade de classe ou poder. */
 export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca'; tag?: string /* do livro: "Combate", "Concedido: Guerra"… */ }
-export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string; trad?: string /* Arcana, Divina */ }
+/** Aprimoramento de magia: custo em PM a mais e o que faz (com as palavras do jogador). */
+export type Aprim = { id: Id; cost: number; text: string }
+export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string; trad?: string /* Arcana, Divina */; aprims?: Aprim[] }
+
+/** Ficha de ameaça (monstro, NPC rápido) presa ao token: o PV fica nas barras do token. Só o Mestre recebe. */
+export type Threat = { nd: string; defense: number; fort: number; ref: number; will: number; rd: number; speed: string; attacks: Attack[]; notes: string }
 export type Item = { id: Id; name: string; qty: number; slots: number; notes: string }
 
 export type Character = {
@@ -115,6 +121,7 @@ export type Character = {
   origin?: string
   className?: string // classe(s)
   deity?: string
+  devotion?: string // obrigações e restrições do devoto, com as palavras do jogador
   size?: string
   xp?: number
   // defesa por partes: 10 + Des + armadura + escudo + outros (defenseBonus)

@@ -1,5 +1,5 @@
 // Regras de Tormenta 20 (edição Jogo do Ano: o atributo já é o bônus).
-import type { Attack, Attr, Audio, Campaign, Character, Grid, Id, Item, MarkerKind, Perms, Power, SceneData, Spell, Token } from './types'
+import type { Attack, Attr, Audio, Campaign, Character, Grid, Id, Item, MarkerKind, Perms, Power, SceneData, Spell, Threat, Token } from './types'
 
 export const ATTRS: { key: Attr; name: string; short: string }[] = [
   { key: 'for', name: 'Força', short: 'For' },
@@ -314,6 +314,43 @@ export function multiplyDice(formula: string, mult: number) {
 }
 
 export const newAttack = (): Attack => ({ id: uid('at_'), name: 'Novo ataque', skill: 'Luta', bonus: 0, damage: '1d6', crit: 20, mult: 2, type: '' })
+/** Origens do Tormenta20 Jogo do Ano (só os nomes; os benefícios cada um anota). */
+export const ORIGINS = [
+  'Acólito', 'Amigo dos Animais', 'Amnésico', 'Aristocrata', 'Artesão', 'Artista', 'Assistente de Laboratório', 'Batedor', 'Capanga',
+  'Charlatão', 'Circense', 'Criminoso', 'Curandeiro', 'Eremita', 'Escravo', 'Estudioso', 'Fazendeiro', 'Forasteiro', 'Gladiador', 'Guarda',
+  'Herdeiro', 'Herói Camponês', 'Marujo', 'Mateiro', 'Membro de Guilda', 'Mercador', 'Minerador', 'Nômade', 'Pivete', 'Refugiado',
+  'Seguidor', 'Selvagem', 'Soldado', 'Taverneiro', 'Trabalhador',
+]
+/** Os vinte deuses do Panteão. */
+export const DEITIES = [
+  'Aharadak', 'Allihanna', 'Arsenal', 'Azgher', 'Hyninn', 'Kallyadranoch', 'Khalmyr', 'Lena', 'Lin-Wu', 'Marah',
+  'Megalokk', 'Nimb', 'Oceano', 'Sszzaas', 'Tanna-Toh', 'Tenebra', 'Thwor', 'Thyatis', 'Valkaria', 'Wynna',
+]
+
+/** Descanso de uma noite: ruim = metade do nível (mínimo 1), normal = nível, confortável = dobro, luxuoso = triplo. */
+export const REST = { ruim: 'Ruim', normal: 'Normal', confortavel: 'Confortável', luxuoso: 'Luxuoso' } as const
+export type RestKind = keyof typeof REST
+export function restGains(level: number, kind: RestKind, care = false) {
+  const lv = Math.max(1, Math.round(level))
+  const base = kind === 'ruim' ? Math.max(1, Math.floor(lv / 2)) : kind === 'normal' ? lv : kind === 'confortavel' ? lv * 2 : lv * 3
+  return { pv: base + (care ? lv : 0), pm: base } // cuidados prolongados: +1 PV por nível
+}
+
+/** ND em número ("1/4" → 0,25). */
+export const ndValue = (nd: string | undefined) => {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(nd ?? '')
+  if (m) return Number(m[1]) / Number(m[2] || 1)
+  const n = Number((nd ?? '').replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+/** XP de um desafio: ND × 1.000, dividido igualmente pelo grupo. */
+export const xpFor = (nds: number[]) => Math.round(nds.reduce((a, b) => a + b, 0) * 1000)
+
+/** Limite de gasto de PM numa habilidade: o nível; o custo básico sempre pode ser pago. */
+export const pmLimit = (level: number, base: number) => Math.max(Math.max(1, Math.round(level)), base)
+
+export const newThreat = (): Threat => ({ nd: '1', defense: 15, fort: 0, ref: 0, will: 0, rd: 0, speed: '9 m', attacks: [], notes: '' })
+
 export const newPower = (): Power => ({ id: uid('po_'), name: 'Novo poder', cost: 0, text: '' })
 export const newSpell = (circle = 1): Spell => ({ id: uid('sp_'), name: 'Nova magia', circle, school: '', cost: spellCost(circle), exec: 'Padrão', range: '', text: '' })
 export const newItem = (): Item => ({ id: uid('it_'), name: 'Novo item', qty: 1, slots: 1, notes: '' })

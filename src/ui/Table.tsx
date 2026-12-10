@@ -162,7 +162,7 @@ export default function Table() {
           {isGm && <MapBanner />}
 
           <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap items-start gap-2 pointer-events-none">
-            <div className="frame flex gap-1 p-1.5 pointer-events-auto max-w-full overflow-x-auto" role="toolbar" aria-label="Ferramentas do mapa">
+            <div className="frame flex flex-wrap gap-1 p-1.5 pointer-events-auto max-w-full" role="toolbar" aria-label="Ferramentas do mapa">
               {tools.map(([t, label, key]) => (
                 <button key={t} className="btn" aria-pressed={tool === t} onClick={() => setTool(t)} title={`${label} (${key})`}>
                   {label}

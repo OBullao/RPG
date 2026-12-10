@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { ATTRS, CLASSES, RACES, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, sign, skillBonus, skillUsable, trainingBonus, xpForLevel } from '../core/rules'
+import { ATTRS, CLASSES, DEITIES, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
@@ -269,18 +269,24 @@ function Resource({ label, color, cur, max, temp, keys, can, patch, auto }: TabP
 
 /** Cabeçalho da ficha oficial: raça, origem, classe, divindade, tamanho e experiência. */
 function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
-  const text = (k: 'race' | 'origin' | 'className' | 'deity', label: string, ph: string) => (
+  // origem e divindade: lista do livro para escolher, mas dá para digitar outra (suplementos, deuses menores)
+  const listed = (k: 'origin' | 'deity', label: string, ph: string, options: string[]) => (
     <label>
       <span className="label">{label}</span>
-      <Field value={ch[k] ?? ''} onCommit={(v) => patch({ [k]: v.trim() })} disabled={!can(k)} className="paper-field" placeholder={can(k) ? ph : ''} />
+      <Field value={ch[k] ?? ''} onCommit={(v) => patch({ [k]: v.trim() })} disabled={!can(k)} className="paper-field" placeholder={can(k) ? ph : ''} list={`t20-${k}`} autoComplete="off" />
+      <datalist id={`t20-${k}`}>
+        {options.map((o) => (
+          <option key={o} value={o} />
+        ))}
+      </datalist>
     </label>
   )
   return (
     <div className="px-4 pb-3 grid grid-cols-3 gap-x-3 gap-y-1 text-sm">
       <RaceField ch={ch} can={can} patch={patch} />
-      {text('origin', 'Origem', 'acólito')}
+      {listed('origin', 'Origem', 'escolha ou digite', ORIGINS)}
       <ClassField ch={ch} can={can} patch={patch} />
-      {text('deity', 'Divindade', 'Khalmyr')}
+      {listed('deity', 'Divindade', 'nenhuma', DEITIES)}
       <label>
         <span className="label">Tamanho</span>
         <select className="paper-field" value={ch.size ?? 'Médio'} onChange={(e) => patch({ size: e.target.value })} disabled={!can('size')}>
@@ -290,6 +296,12 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
         </select>
       </label>
       <XpField ch={ch} can={can} patch={patch} />
+      {ch.deity && (
+        <label className="col-span-3">
+          <span className="label">Devoto de {ch.deity}: obrigações e restrições (com suas palavras)</span>
+          <TextArea value={ch.devotion ?? ''} onCommit={(devotion) => patch({ devotion })} disabled={!can('devotion')} className="paper-field min-h-12 resize-y" rows={2} />
+        </label>
+      )}
     </div>
   )
 }
@@ -570,6 +582,44 @@ function VisionBlock({ ch, can, patch }: TabProps) {
   )
 }
 
+/** Uma noite de descanso: escolhe a qualidade, vê quanto recupera e aplica (a mesa fica sabendo). */
+function RestBox({ ch }: { ch: Character }) {
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<RestKind>('normal')
+  const [care, setCare] = useState(false)
+  if (!open)
+    return (
+      <button className="btn self-start" onClick={() => setOpen(true)} title="Uma noite de sono (8 horas): recupera PV e PM pelo nível e pela qualidade do descanso">
+        Descansar
+      </button>
+    )
+  const g = restGains(ch.level, kind, care)
+  return (
+    <div className="border border-tinta/40 p-2 flex flex-col gap-2 text-sm">
+      <span className="gotica text-lg">Noite de descanso</span>
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Qualidade do descanso">
+        {(Object.keys(REST) as RestKind[]).map((k) => (
+          <button key={k} role="radio" aria-checked={kind === k} className={`btn min-h-8 px-1 ${kind === k ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`} onClick={() => setKind(k)}>
+            {REST[k]}
+          </button>
+        ))}
+      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={care} onChange={(e) => setCare(e.target.checked)} /> Cuidados prolongados (alguém passou no teste de Cura): +1 PV por nível
+      </label>
+      <p className="text-xs text-tinta-clara">
+        Ruim (ao relento): metade do nível. Normal (estalagem comum): o nível. Confortável: o dobro. Luxuoso: o triplo.
+      </p>
+      <div className="flex gap-2">
+        <button className="btn btn-lamp flex-1" onClick={() => (intent({ type: 'rest', charId: ch.id, kind, care }), setOpen(false))}>
+          Recuperar <span className="num">+{Math.min(g.pv, Math.max(0, ch.pvMax - ch.pv))} PV, +{Math.min(g.pm, Math.max(0, ch.pmMax - ch.pm))} PM</span>
+        </button>
+        <button className="btn" onClick={() => setOpen(false)}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
 function StatusTab(props: TabProps) {
   const { ch, can, patch, rollTest } = props
   const klass = CLASSES[ch.className ?? '']
@@ -577,6 +627,7 @@ function StatusTab(props: TabProps) {
     <div className="p-4 flex flex-col gap-4">
       <Resource {...props} auto={!!klass} label="Pontos de vida" color="#a62c2b" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
       <Resource {...props} auto={!!klass} label="Pontos de mana" color="#4a9b8e" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+      {can('pv') && <RestBox ch={ch} />}
       {klass && (
         <div className="text-xs text-tinta-clara -mt-2">
           <p>

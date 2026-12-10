@@ -707,3 +707,29 @@ describe('listas do livro', () => {
     expect(POWERS.find((p) => p.name === 'Dois como Um')?.book).toBe('A')
   })
 })
+
+import { ndValue, pmLimit, restGains, xpFor } from './rules'
+describe('descanso, XP e limite de PM', () => {
+  it('descanso pela qualidade; cuidados prolongados +1 PV por nível', () => {
+    expect(restGains(7, 'normal')).toEqual({ pv: 7, pm: 7 })
+    expect(restGains(3, 'ruim')).toEqual({ pv: 1, pm: 1 })
+    expect(restGains(3, 'ruim', true)).toEqual({ pv: 4, pm: 1 })
+    expect(restGains(4, 'luxuoso', true)).toEqual({ pv: 16, pm: 12 })
+    expect(restGains(5, 'confortavel')).toEqual({ pv: 10, pm: 10 })
+    expect(restGains(1, 'ruim')).toEqual({ pv: 1, pm: 1 }) // nunca menos de 1
+  })
+  it('XP: ND × 1.000 (frações valem); limite de PM é o nível, mas o custo básico sempre pode', () => {
+    expect([ndValue('1/4'), ndValue('1/2'), ndValue('5'), ndValue(''), ndValue('2,5')]).toEqual([0.25, 0.5, 5, 0, 2.5])
+    expect(xpFor([5])).toBe(5000)
+    expect(xpFor([0.25, 0.5, 1])).toBe(1750)
+    expect(pmLimit(3, 1)).toBe(3)
+    expect(pmLimit(3, 6)).toBe(6)
+  })
+  it('ficha de ameaça não vai para os jogadores', () => {
+    let c = newCampaign('x')
+    const t = { ...newToken('Ogro', 0, 0), threat: { nd: '5', defense: 18, fort: 10, ref: 2, will: 3, rd: 0, speed: '9 m', attacks: [], notes: 'segredo' } }
+    c = reduce(c, { type: 'token/upsert', token: t })
+    expect(viewFor(c, 'p1').tokens[t.id].threat).toBeUndefined()
+    expect(c.tokens[t.id].threat?.nd).toBe('5')
+  })
+})

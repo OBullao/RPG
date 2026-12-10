@@ -378,7 +378,7 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
         const seeBars = t.showBars || canMove(c, pid, t)
         // tocha vem resolvida (a ficha de NPC não vai ao jogador): para o brilho aparecer na tela dele
         const torch = torchOf(c, t)
-        return [id, { ...t, torch: torch > 0 || undefined, torchRange: torch || undefined, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
+        return [id, { ...t, threat: undefined, torch: torch > 0 || undefined, torchRange: torch || undefined, bars: seeBars ? tokenBars(c, t) : HIDDEN_BARS, characterId: t.characterId && characters[t.characterId] ? t.characterId : undefined }]
       }),
   )
   const markers = Object.fromEntries(

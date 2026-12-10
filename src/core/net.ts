@@ -5,9 +5,9 @@ import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
 import { saveAsset, saveBackup, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
-import { attackBonus, levelGains, multiplyDice, sign, uid } from './rules'
+import { REST, attackBonus, levelGains, multiplyDice, pmLimit, restGains, sign, uid, type RestKind } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
-import { SCENE_ACTIONS, type Action, type Campaign, type Character, type Id, type LogEntry, type SceneAction } from './types'
+import { SCENE_ACTIONS, type Action, type Attack, type Campaign, type Character, type Id, type LogEntry, type SceneAction, type Spell } from './types'
 
 const PREFIX = 'mesa-t20-'
 export const MAX_PLAYERS = 10
@@ -21,7 +21,9 @@ export type Intent =
   | { type: 'roll'; formula: string; label?: string; hidden?: boolean; init?: { name: string; tokenId?: Id } }
   | { type: 'chat'; text: string; to?: Id }
   | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean }
-  | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean }
+  | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean; aprims?: Record<Id, number> }
+  | { type: 'threatAttack'; tokenId: Id; attackId: Id; hidden?: boolean }
+  | { type: 'rest'; charId: Id; kind: RestKind; care?: boolean }
   | { type: 'levelup'; charId: Id; abilities: Record<number, string> }
 
 type Msg =
@@ -236,11 +238,18 @@ function handleIntent(pid: Id, i: Intent) {
   if ('hidden' in i && i.hidden && pid !== GM && !c.perms.hiddenRolls) return reply(pid, 'O Mestre desligou as rolagens ocultas dos jogadores.')
   const hidden = ('hidden' in i && !!i.hidden) || undefined
   if (i.type === 'levelup') return applyLevelUp(pid, i.charId, i.abilities)
+  if (i.type === 'rest') return doRest(pid, i.charId, i.kind, !!i.care)
+  if (i.type === 'threatAttack') {
+    const t = c.tokens[i.tokenId]
+    const a = t?.threat?.attacks.find((x) => x.id === i.attackId)
+    if (pid !== GM || !t || !a) return
+    return rollAttack(pid, `${t.name}: ${a.name}`, a.bonus, a, !!hidden, push)
+  }
   if (i.type === 'attack' || i.type === 'use') {
     const ch = c.characters[i.charId]
     if (!ch || (pid !== GM && ch.owner !== pid)) return
     if (i.type === 'attack') return doAttack(pid, ch, i.attackId, !!hidden, push)
-    return doUse(pid, ch, i.kind, i.id, !!hidden, push)
+    return doUse(pid, ch, i.kind, i.id, !!hidden, push, i.aprims)
   }
   if (i.type !== 'roll') return
   let r
@@ -269,15 +278,19 @@ type Push = (e: Partial<LogEntry>) => void
 /** Ataque: teste com a perícia da ficha e, em seguida, o dano (dados multiplicados no crítico). */
 function doAttack(pid: Id, ch: Character, attackId: Id, hidden: boolean, push: Push) {
   const a = ch.attacks.find((x) => x.id === attackId)
-  if (!a) return
+  if (a) rollAttack(pid, `${ch.name}: ${a.name}`, attackBonus(ch, a), a, hidden, push)
+}
+
+/** Teste de ataque com o bônus pronto (ficha ou ameaça) e, em seguida, o dano. */
+function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: boolean, push: Push) {
   let r
   try {
-    r = roll(`1d20${sign(attackBonus(ch, a))}`)
+    r = roll(`1d20${sign(bonus)}`)
   } catch (e) {
     return reply(pid, (e as Error).message)
   }
   const crit = r.nat !== undefined && r.nat >= Math.max(2, Math.min(20, a.crit))
-  push({ kind: 'roll', roll: r, label: `${ch.name}: ${a.name}`.slice(0, 60), hidden: hidden || undefined, crit: crit || undefined })
+  push({ kind: 'roll', roll: r, label: label.slice(0, 60), hidden: hidden || undefined, crit: crit || undefined })
   if (!a.damage.trim()) return
   const mult = Math.max(2, Math.round(a.mult) || 2)
   try {
@@ -289,18 +302,42 @@ function doAttack(pid: Id, ch: Character, attackId: Id, hidden: boolean, push: P
   }
 }
 
-/** Usar poder ou lançar magia: gasta os PM (temporários primeiro) e registra no log. */
-function doUse(pid: Id, ch: Character, kind: 'power' | 'spell', id: Id, hidden: boolean, push: Push) {
+/**
+ * Usar poder ou lançar magia: gasta os PM (temporários primeiro) e registra no log.
+ * Aprimoramentos somam ao custo; o total não passa do limite de PM (o nível), mas o custo básico sempre pode.
+ */
+function doUse(pid: Id, ch: Character, kind: 'power' | 'spell', id: Id, hidden: boolean, push: Push, aprims?: Record<Id, number>) {
   const x = kind === 'spell' ? ch.spells.find((s) => s.id === id) : ch.powers.find((p) => p.id === id)
   if (!x) return
-  const cost = Math.max(0, Math.round(x.cost) || 0)
+  const base = Math.max(0, Math.round(x.cost) || 0)
+  const picked = kind === 'spell' && aprims && typeof aprims === 'object'
+    ? ((x as Spell).aprims ?? []).map((a) => ({ a, n: Math.max(0, Math.min(20, Math.round(Number(aprims[a.id]) || 0))) })).filter((p) => p.n > 0)
+    : []
+  const cost = base + picked.reduce((s, p) => s + p.n * Math.max(0, Math.round(p.a.cost) || 0), 0)
+  if (cost > pmLimit(ch.level, base)) return reply(pid, `Limite de PM: no ${ch.level}º nível, ${ch.name} gasta até ${pmLimit(ch.level, base)} PM numa habilidade (esta ficou em ${cost}).`)
   if (cost > 0) {
     if (ch.pm + ch.pmTemp < cost) return reply(pid, `PM insuficientes: ${x.name} custa ${cost} PM e ${ch.name} tem ${ch.pm + ch.pmTemp}.`)
     const fromTemp = Math.min(ch.pmTemp, cost)
     hostDispatch({ type: 'char/patch', id: ch.id, patch: { pmTemp: ch.pmTemp - fromTemp, pm: ch.pm - (cost - fromTemp) } })
   }
   const what = kind === 'spell' ? `lança ${x.name}` : `usa ${x.name}`
-  push({ kind: 'system', text: `${ch.name} ${what}${cost ? ` (${cost} PM)` : ''}`.slice(0, 120), detail: x.text.slice(0, 1500) || undefined, hidden: hidden || undefined })
+  const extras = picked.map((p) => `${p.a.text.split('\n')[0].slice(0, 50) || `+${p.a.cost} PM`}${p.n > 1 ? ` ×${p.n}` : ''}`).join('; ')
+  const detail = [extras && `Aprimoramentos: ${extras}`, x.text].filter(Boolean).join('\n\n')
+  push({ kind: 'system', text: `${ch.name} ${what}${cost ? ` (${cost} PM)` : ''}${extras ? ' com aprimoramentos' : ''}`.slice(0, 120), detail: detail.slice(0, 1500) || undefined, hidden: hidden || undefined })
+}
+
+/** Uma noite de descanso: PV e PM conforme o nível e a qualidade (cuidados prolongados: +1 PV por nível). */
+function doRest(pid: Id, charId: Id, kind: RestKind, care: boolean) {
+  const ch = getSession().campaign!.characters[charId]
+  if (!ch || (pid !== GM && ch.owner !== pid) || !(kind in REST)) return
+  const g = restGains(ch.level, kind, care)
+  const pv = Math.min(ch.pvMax, ch.pv + g.pv)
+  const pm = Math.min(ch.pmMax, ch.pm + g.pm)
+  hostDispatch({ type: 'char/patch', id: ch.id, patch: { pv, pm } })
+  hostDispatch({
+    type: 'log/push',
+    entry: { id: uid('l_'), at: Date.now(), authorId: pid, author: ch.name, kind: 'system', text: `descansou (${REST[kind].toLowerCase()}${care ? ', com cuidados' : ''}): +${pv - ch.pv} PV, +${pm - ch.pm} PM.` },
+  })
 }
 
 /** Aplica a subida de nível pendente: PV/PM atuais sobem o que foi ganho, habilidades viram poderes, a mesa fica sabendo. */
@@ -394,7 +431,7 @@ export function dispatch(a: Action) {
 }
 
 export function intent(i: Intent) {
-  if (i.type !== 'chat' && i.type !== 'levelup' && i.hidden === undefined) {
+  if (i.type !== 'chat' && i.type !== 'levelup' && i.type !== 'rest' && i.hidden === undefined) {
     const s = getSession()
     if (s.hidden && (isGm() || s.campaign?.perms.hiddenRolls)) {
       i = { ...i, hidden: true }

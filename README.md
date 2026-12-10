@@ -142,6 +142,13 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Poderes gerais:** na aba Combate, o campo "Poder geral do livro" tem os 165 poderes de Combate, Destino, Magia (com os aprimoramentos), Concedidos (com os domínios) e da Tormenta. O poder entra com a etiqueta do grupo embaixo do nome.
 - Só os nomes e os dados de referência estão no site; o texto do livro é da editora.
 
+### Etapa 17: descanso, XP, ameaças, limite de PM, origens e deuses
+- **Descansar** (aba Status da ficha): escolha Ruim, Normal, Confortável ou Luxuoso, que recuperam metade do nível (mínimo 1), o nível, o dobro e o triplo. "Cuidados prolongados" soma +1 PV por nível. A mesa vê quanto cada um recuperou.
+- **Dar XP** (barra de inimigos): cada desafio vencido rende ND × 1.000 XP, dividido igualmente pelo grupo. Os inimigos com PV 0 já vêm marcados, o ND vem da ficha de ameaça (dá para ajustar) e há um campo de XP extra. O XP entra nas fichas e a subida de nível fica pendente quando chega.
+- **Ficha de ameaça** (painel do token sem ficha ligada): ND, Defesa, Fortitude, Reflexos, Vontade, RD, deslocamento, ataques com botão que rola ataque e dano (com crítico), e anotações. O PV fica nas barras do token, tudo vai junto para o bestiário e os jogadores não recebem.
+- **Aprimoramentos e limite de PM** (aba Magias): cada magia pode ter aprimoramentos (PM a mais e o que muda). Ao lançar, você soma quantos quiser; o total não passa do limite de PM (o nível), mas o custo básico sempre pode ser pago. O Mestre confere de novo antes de gastar os PM.
+- **Origens e deuses em lista**: as 35 origens e os 20 deuses do Panteão aparecem ao digitar (dá para escrever outro). Com uma divindade escolhida, aparece o campo "obrigações e restrições" do devoto.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

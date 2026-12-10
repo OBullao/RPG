@@ -1,7 +1,7 @@
 // Abas da ficha: combate (ataques e poderes), magias por círculo, mochila e notas.
 import { useState } from 'react'
 import { intent } from '../core/net'
-import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, sign, spellCost, spellDC } from '../core/rules'
+import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, pmLimit, sign, spellCost, spellDC, uid } from '../core/rules'
 import { BOOKS, POWERS, SPELLS, powerTag } from '../core/catalog'
 import { toast } from '../core/store'
 import type { Attack, Attr, Item, Power, Spell } from '../core/types'
@@ -278,7 +278,7 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
             <div className="flex flex-col gap-2 mt-2">
               {list.length === 0 && <Empty>Nenhuma.</Empty>}
               {list.map((s) => (
-                <SpellRow key={s.id} s={s} editable={can('spells')} onChange={(x) => sp.set(s.id, x)} onRemove={() => sp.remove(s.id, s.name)} onCast={() => intent({ type: 'use', charId: ch.id, kind: 'spell', id: s.id })} />
+                <SpellRow key={s.id} s={s} level={ch.level} editable={can('spells')} onChange={(x) => sp.set(s.id, x)} onRemove={() => sp.remove(s.id, s.name)} onCast={(aprims) => intent({ type: 'use', charId: ch.id, kind: 'spell', id: s.id, aprims })} />
               ))}
             </div>
           </section>
@@ -289,14 +289,20 @@ export function SpellsTab({ ch, can, patch }: TabProps) {
   )
 }
 
-function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; editable: boolean; onChange: (x: Partial<Spell>) => void; onRemove: () => void; onCast: () => void }) {
+function SpellRow({ s, level, editable, onChange, onRemove, onCast }: { s: Spell; level: number; editable: boolean; onChange: (x: Partial<Spell>) => void; onRemove: () => void; onCast: (aprims?: Record<string, number>) => void }) {
   const [edit, setEdit] = useState(false)
   const [open, setOpen] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const [picks, setPicks] = useState<Record<string, number>>({})
+  const aprims = s.aprims ?? []
+  const total = s.cost + aprims.reduce((t, a) => t + (picks[a.id] ?? 0) * a.cost, 0)
+  const limit = pmLimit(level, s.cost)
+  const setAprims = (list: typeof aprims) => onChange({ aprims: list })
   const info = [s.trad, s.school, s.exec, s.range, s.area, s.duration, s.resist && `resistência: ${s.resist}`].filter(Boolean).join(', ')
   return (
     <div className="border border-tinta/40 p-2">
       <div className="flex items-center gap-2">
-        <button className="btn min-h-8 px-2 text-sm shrink-0" onClick={onCast}>
+        <button className="btn min-h-8 px-2 text-sm shrink-0" onClick={() => (aprims.length ? setChoosing(!choosing) : onCast())} aria-expanded={aprims.length ? choosing : undefined}>
           Lançar<span className="num"> · {s.cost} PM</span>
         </button>
         <button className="flex-1 min-w-0 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -305,6 +311,29 @@ function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; edita
         </button>
         {editable && <EditToggle open={edit} onClick={() => setEdit(!edit)} label={s.name} />}
       </div>
+      {choosing && (
+        <div className="mt-2 border-t border-tinta/30 pt-2 flex flex-col gap-1 text-sm">
+          <span className="label mb-0">Aprimoramentos (cada clique soma uma vez)</span>
+          {aprims.map((a) => (
+            <div key={a.id} className="flex items-center gap-2">
+              <button className="btn min-h-7 px-2 num" onClick={() => setPicks({ ...picks, [a.id]: Math.max(0, (picks[a.id] ?? 0) - 1) })} aria-label={`Tirar ${a.text}`}>−</button>
+              <span className="num w-5 text-center">{picks[a.id] ?? 0}</span>
+              <button className="btn min-h-7 px-2 num" onClick={() => setPicks({ ...picks, [a.id]: (picks[a.id] ?? 0) + 1 })} aria-label={`Somar ${a.text}`}>+</button>
+              <span className="flex-1 min-w-0 truncate" title={a.text}>
+                <span className="num">+{a.cost} PM</span> {a.text}
+              </span>
+            </div>
+          ))}
+          <div className="flex items-center gap-2 mt-1">
+            <span className={`num flex-1 ${total > limit ? 'text-seiva font-bold' : ''}`}>
+              Total {total} PM (limite no {level}º nível: {limit})
+            </span>
+            <button className="btn btn-lamp min-h-8" disabled={total > limit} onClick={() => (onCast(picks), setChoosing(false), setPicks({}))}>
+              Lançar
+            </button>
+          </div>
+        </div>
+      )}
       {open && !edit && s.text && <p className="text-sm whitespace-pre-wrap mt-1">{s.text}</p>}
       {edit && (
         <div className="grid grid-cols-6 gap-2 mt-2 text-sm">
@@ -352,6 +381,19 @@ function SpellRow({ s, editable, onChange, onRemove, onCast }: { s: Spell; edita
             <span className="label">O que faz (com suas palavras)</span>
             <TextArea value={s.text} onCommit={(text) => onChange({ text })} className="paper-field min-h-20 resize-y" rows={3} />
           </label>
+          <div className="col-span-6 flex flex-col gap-1">
+            <span className="label mb-0">Aprimoramentos (PM a mais e o que muda)</span>
+            {aprims.map((a) => (
+              <div key={a.id} className="flex items-center gap-1">
+                <span className="text-xs">+</span>
+                <Field numeric value={a.cost} onCommit={(v) => setAprims(aprims.map((x) => (x.id === a.id ? { ...x, cost: Math.max(0, Math.round(v)) } : x)))} className="paper-field num w-12" aria-label="PM do aprimoramento" />
+                <span className="text-xs">PM</span>
+                <Field value={a.text} onCommit={(text) => setAprims(aprims.map((x) => (x.id === a.id ? { ...x, text } : x)))} className="paper-field flex-1" placeholder="aumenta o dano em +1d6" aria-label="O que o aprimoramento faz" />
+                <button className="btn min-h-7 px-2" onClick={() => setAprims(aprims.filter((x) => x.id !== a.id))} aria-label="Apagar aprimoramento">×</button>
+              </div>
+            ))}
+            <button className="btn min-h-7 self-start" onClick={() => setAprims([...aprims, { id: uid('ap_'), cost: 1, text: '' }])}>Novo aprimoramento</button>
+          </div>
           <button className="btn btn-danger min-h-7 col-span-6" onClick={onRemove}>Apagar magia</button>
         </div>
       )}

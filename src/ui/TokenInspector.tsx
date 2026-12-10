@@ -8,6 +8,7 @@ import { DEFAULT_FACING, DEFAULT_TORCH, DEFAULT_VISION, visionRange } from '../c
 import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
+import ThreatPanel from './ThreatPanel'
 
 const fmtM = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
 
@@ -172,6 +173,7 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
           <div className="col-span-3">{torch}</div>
         </fieldset>
       )}
+      {!ch && <ThreatPanel t={t} />}
       <Conditions t={t} onChange={(conditions) => patch({ conditions })} />
       {(t.conditions?.length ?? 0) > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 items-center">
