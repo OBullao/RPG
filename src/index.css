@@ -187,6 +187,17 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 .crit-eye { animation: eye-glow 1.1s ease-in-out infinite alternate; }
 @keyframes eye-glow { from { opacity: .35 } to { opacity: 1 } }
 
+/* Natal no menu: neve e lâmpadas do cordão */
+.snowflake { position: absolute; border-radius: 50%; background: #e8eef1; animation: snowfall linear infinite; will-change: transform; }
+/* cada floco fica parado em --t (menos movimento); caindo, vai de cima da tela até embaixo, balançando */
+@keyframes snowfall {
+  0% { transform: translate(0, calc(-1 * var(--t) - 5vh)); }
+  50% { transform: translate(var(--drift), calc(50vh - var(--t))); }
+  100% { transform: translate(0, calc(105vh - var(--t))); }
+}
+.bulb { animation: twinkle 2.6s ease-in-out infinite alternate; }
+@keyframes twinkle { 0% { opacity: .35 } 60% { opacity: 1 } 100% { opacity: .75 } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }

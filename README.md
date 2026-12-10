@@ -111,6 +111,20 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - **Canto do mapa (Mestre):** com a ferramenta Mover, arraste a bolinha âmbar no canto de cima à direita do mapa para aumentar ou diminuir o mapa e ajustar aos tokens. O desenho não deforma, e o canto de cima à esquerda fica parado. O número também continua em Configurar mesa.
 - **Pelos olhos de um token:** no seletor do alto, o grupo "Pelos olhos de um token" lista todos os tokens do mapa, até inimigos ocultos. Também dá para usar o botão "Ver pelos olhos dele" no painel do token. O mapa mostra só o que aquele token vê.
 
+### Etapa 13: a lista de melhorias
+- **Ajustar pela grade do desenho:** em Configurar mesa, "Ajustar pela grade do desenho" e arraste de um canto ao outro de um quadradinho desenhado no mapa. Quando o mapa muda de tamanho (por aqui, pelo canto ou pelo número), paredes, portas, névoa, área explorada e a posição dos tokens acompanham. Tokens e marcadores mantêm o tamanho em quadrados.
+- **Desfazer:** `Ctrl+Z` ou o botão ↶ na barra de ferramentas desfaz o que o Mestre mexeu. Conversa e rolagens ficam.
+- **Cópia de segurança:** o navegador guarda uma cópia sozinho a cada 20 minutos (últimas 3 horas). Elas ficam em Configurar mesa, em "Ver cópias automáticas", com "Voltar para esta". O botão "Baixar cópia" no alto acende depois de meia hora sem baixar o .json.
+- **Mapa escondido de verdade:** o Mestre corta cada mapa em pedaços sozinho. Com névoa ou cone ligados, o jogador só recebe os pedaços que o Mestre revelou, que ele já explorou ou que vê agora.
+- **Bestiário:** no painel do token, "Salvar no bestiário". Na barra de inimigos, escolha o monstro, a quantidade e "Colocar": vêm numerados (Goblin 4, 5, 6…) e com PV cheio.
+- **Vários tokens de uma vez:** Shift + arrastar no mapa, ou Shift + clique no token ou no cartão da barra de inimigos. Dá para dar dano ou cura em todos, ocultar, mostrar, rolar iniciativa e remover. Arrastar um leva o grupo junto, e `Esc` limpa a seleção.
+- **Portas:** na ferramenta Visão, "Pôr porta" e dois cliques. Com Mover, clique no quadradinho da porta para abrir ou fechar. Porta fechada bloqueia a visão.
+- **Tochas e luz:** no painel do token, "Luz que carrega" (raio em quadrados). Em mapa escuro, quem tem a luz dentro do cone enxerga a área iluminada até o alcance cheio. Um token oculto com luz serve de braseiro ou lampião.
+- **Condições com duração:** no painel do token, as rodadas de cada condição. Ela perde uma rodada no começo do turno do token e sai sozinha em 0, avisando no registro.
+- **Mensagem secreta:** embaixo do chat, "Mensagem para" escolhe o Mestre ou um jogador.
+- **Iniciativa dos inimigos:** "Rolar iniciativa" na barra de inimigos rola para todos da lista.
+- **Natal:** de 1º de dezembro a 6 de janeiro, o menu inicial ganha neve, cordão de luzes e votos de boas festas.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
@@ -128,7 +142,7 @@ npm run build    # gera a pasta dist/ para publicar
 
 ## Bom saber
 - A conexão usa WebRTC com o servidor gratuito de salas do PeerJS. Algumas redes muito fechadas (empresa, escola) podem bloquear. Se o servidor gratuito ficar fora do ar, dá para usar um próprio: crie um arquivo `.env.local` com `VITE_PEER_HOST`, `VITE_PEER_PORT`, `VITE_PEER_PATH` e `VITE_PEER_SECURE`.
-- A névoa já não envia tokens nem marcadores cobertos. A imagem do mapa, porém, vai inteira: quem souber mexer no navegador consegue ver o desenho embaixo da névoa. Se o mapa em si for segredo, carregue a parte revelada aos poucos ou use pistas.
+- A névoa não envia tokens, marcadores nem os pedaços do mapa que estão cobertos. Os pedaços vão em quadrados de 512 px, então a beirada de uma área revelada pode trazer um pouco a mais do desenho em volta (que continua coberto na tela).
 - A Camada do Mestre, as Notas do Mestre, as fichas de NPC e as pistas não mostradas nunca saem do computador do Mestre.
 - Magias e poderes começam em branco: o texto dos livros pertence à editora, então cada jogador cadastra os seus.
 

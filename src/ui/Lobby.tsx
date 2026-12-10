@@ -14,6 +14,9 @@ export function leaveTable() {
   setSession({ role: null, campaign: null, status: 'idle', statusText: undefined, online: [] })
 }
 
+/** Natal: de 1º de dezembro a 6 de janeiro (Dia de Reis) o menu ganha neve e o cordão de luzes. */
+const isChristmas = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)
+
 function openAsGm(saved: Campaign, assets: Record<Id, string>) {
   const campaign = migrate(saved)
   setSession({ role: 'gm', me: GM, campaign, assets })
@@ -28,6 +31,7 @@ export default function Lobby({ waiting }: { waiting: boolean }) {
   const [code, setCode] = useState(params.get('sala')?.toUpperCase() ?? '')
   const [player, setPlayer] = useState(() => localMe().name)
   const statusText = useSession((s) => s.statusText)
+  const [natal] = useState(() => isChristmas())
 
   useEffect(() => {
     loadAll().then(setSaved, () => setSaved({ campaign: null, assets: {} }))
@@ -73,13 +77,15 @@ export default function Lobby({ waiting }: { waiting: boolean }) {
 
   return (
     <main className="relative min-h-full overflow-hidden bg-abismo">
-      <Megastructure />
+      <Megastructure natal={natal} />
+      {natal && <Snow />}
       <div className="relative z-10 min-h-full flex items-center px-6 sm:px-12 lg:px-24 py-12">
         <section className="w-full max-w-[460px]">
           <h1 className="text-[clamp(3rem,8vw,5.5rem)] leading-[0.9] text-osso">Mesa Tormenta</h1>
           <p className="text-cinza mt-4 max-w-[42ch]">
             Mesa virtual para Tormenta 20. O navegador do Mestre é a sala: até 10 jogadores entram pelo código, sem instalar nada.
           </p>
+          {natal && <p className="gotica text-2xl text-critico mt-4">Boas festas! Que o seu d20 caia no 20.</p>}
           <div className="my-6">
             <Sigil variant={1} />
           </div>
@@ -144,8 +150,87 @@ export default function Lobby({ waiting }: { waiting: boolean }) {
   )
 }
 
+/** Neve caindo devagar sobre a megaestrutura (parada, se a pessoa pediu menos movimento). */
+function Snow() {
+  const [flakes] = useState(() =>
+    Array.from({ length: 110 }, (_, i) => ({
+      left: Math.random() * 100,
+      top: Math.random() * 100,
+      size: 2 + Math.random() * 3.5,
+      dur: 10 + Math.random() * 14,
+      delay: -Math.random() * 24,
+      drift: (Math.random() - 0.5) * 60,
+      o: 0.35 + Math.random() * 0.55,
+      key: i,
+    })),
+  )
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {flakes.map((f) => (
+        <span
+          key={f.key}
+          className="snowflake"
+          style={{
+            left: `${f.left}%`,
+            top: `${f.top}vh`,
+            ['--t' as string]: `${f.top}vh`,
+            width: f.size,
+            height: f.size,
+            opacity: f.o,
+            animationDuration: `${f.dur}s`,
+            animationDelay: `${f.delay}s`,
+            ['--drift' as string]: `${f.drift}px`,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** Ponto de uma curva que pende entre dois apoios (para pendurar as lâmpadas). */
+const sag = (x0: number, y0: number, x1: number, y1: number, dip: number, t: number) => {
+  const [cx, cy] = [(x0 + x1) / 2, Math.max(y0, y1) + dip]
+  return [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1]
+}
+const BULBS = ['#e6c675', '#a62c2b', '#4a9b8e', '#e5a94c']
+
+/** Cordão de luzes do posto avançado: fios pendurados entre os pilares, lâmpadas piscando nas cores da mesa. */
+function Garland() {
+  const spans: [number, number, number, number, number][] = [
+    [560, -6, 1060, -6, 70], // no alto (é o que aparece no celular)
+    [1100, 300, 1260, 300, 46],
+    [1410, 300, 1600, 280, 52],
+    [760, 470, 980, 470, 40],
+    [1100, 760, 1260, 760, 34],
+  ]
+  return (
+    <g>
+      {spans.map(([x0, y0, x1, y1, dip], s) => {
+        const [cx, cy] = [(x0 + x1) / 2, Math.max(y0, y1) + dip]
+        const n = Math.round((x1 - x0) / 22)
+        return (
+          <g key={s}>
+            <path d={`M${x0} ${y0} Q${cx} ${cy} ${x1} ${y1}`} stroke="#0b0d0f" strokeWidth="1.6" fill="none" />
+            {Array.from({ length: n - 1 }, (_, i) => {
+              const [x, y] = sag(x0, y0, x1, y1, dip, (i + 1) / n)
+              const color = BULBS[(i + s) % BULBS.length]
+              return (
+                <g key={i} className="bulb" style={{ animationDelay: `${((i * 7 + s * 3) % 11) * 0.37}s` }}>
+                  <circle cx={x} cy={y + 6} r="11" fill={color} opacity="0.22" />
+                  <ellipse cx={x} cy={y + 6} rx="3.2" ry="4.6" fill={color} />
+                  <rect x={x - 1.6} y={y - 0.5} width="3.2" height="2.6" fill="#2e343d" />
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
 /** Cenário: pilares colossais, escadaria para o abismo, galhos secos e uma janela acesa, o posto avançado. */
-function Megastructure() {
+function Megastructure({ natal }: { natal: boolean }) {
   return (
     <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
@@ -179,6 +264,12 @@ function Megastructure() {
       <g stroke="#1b1f24" strokeWidth="10">
         <path d="M620 210 H1520 M760 470 H1380 M905 690 H1600" />
       </g>
+      {/* neve acumulada em cima das vigas */}
+      {natal && (
+        <g stroke="#cfd8dc" strokeOpacity="0.32" strokeWidth="3" strokeLinecap="round">
+          <path d="M620 204 H1520 M760 464 H1380 M905 684 H1600" />
+        </g>
+      )}
       {/* pilares próximos, com sulcos */}
       <g>
         {[
@@ -209,6 +300,19 @@ function Megastructure() {
         <path d="M1440 62 C1420 30 1395 24 1370 8" />
         <path d="M1360 90 C1350 130 1330 150 1300 170" strokeWidth="2" />
       </g>
+      {natal && (
+        <>
+          {/* frutinhas de azevinho nas pontas dos galhos */}
+          <g fill="#a62c2b">
+            {[
+              [1252, 140], [1258, 146], [1246, 147], [1302, 170], [1296, 176], [1371, 9], [1376, 15],
+            ].map(([x, y]) => (
+              <circle key={`${x}-${y}`} cx={x} cy={y} r="4" />
+            ))}
+          </g>
+          <Garland />
+        </>
+      )}
       <rect width="1600" height="1000" fill="url(#abyss)" />
       <rect width="1600" height="1000" fill="url(#haze)" />
     </svg>
