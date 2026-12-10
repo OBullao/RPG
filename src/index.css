@@ -187,6 +187,31 @@ h1, h2, h3, .gotica { font-family: var(--font-gotica); font-weight: 500; letter-
 .crit-eye { animation: eye-glow 1.1s ease-in-out infinite alternate; }
 @keyframes eye-glow { from { opacity: .35 } to { opacity: 1 } }
 
+/* Barra de ações do jogador (no espírito de Baldur's Gate 3): quadrinhos com borda de metal e o botão redondo de terminar a vez */
+.action-tile {
+  position: relative; width: 64px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: linear-gradient(160deg, #262b32, #16191d 70%); border: 1px solid #2e343d; box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 0 #00000066;
+  transition: border-color .12s, transform .12s, box-shadow .12s;
+}
+.action-tile:hover:not(:disabled) { border-color: #e5a94c; box-shadow: inset 0 1px 0 #ffffff1a, 0 0 10px #e5a94c40; transform: translateY(-1px); }
+.action-tile:active:not(:disabled) { transform: translateY(1px); }
+.action-tile:disabled { opacity: .35; cursor: not-allowed; }
+.action-tile:focus-visible { outline: 2px solid #e5a94c; outline-offset: 1px; }
+.action-tile-name { font-size: 10px; line-height: 1.05; max-width: 60px; max-height: 2.1em; overflow: hidden; text-align: center; color: #e6e1d6; }
+.action-tile-badge { position: absolute; top: 1px; right: 2px; font-size: 10px; line-height: 1; color: #e5a94c; }
+.action-tile-badge.teal { color: #4a9b8e; }
+.end-turn {
+  width: 84px; height: 84px; border-radius: 9999px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #9aa3ae; background: radial-gradient(circle at 50% 35%, #262b32, #0e1012 75%); border: 3px solid #2e343d; box-shadow: inset 0 0 0 4px #16191d, inset 0 0 0 5px #2e343d;
+}
+.end-turn.mine {
+  color: #0e1012; background: radial-gradient(circle at 50% 35%, #f0c072, #d9822b 70%); border-color: #e6c675;
+  box-shadow: inset 0 0 0 4px #e5a94c, inset 0 0 0 5px #8a4f14, 0 0 22px #e5a94c99; animation: turn-glow 1.8s ease-in-out infinite alternate;
+}
+.end-turn.mine:hover { filter: brightness(1.08); }
+.end-turn:focus-visible { outline: 2px solid #e6c675; outline-offset: 3px; }
+@keyframes turn-glow { from { box-shadow: inset 0 0 0 4px #e5a94c, inset 0 0 0 5px #8a4f14, 0 0 10px #e5a94c66 } to { box-shadow: inset 0 0 0 4px #e5a94c, inset 0 0 0 5px #8a4f14, 0 0 26px #e5a94ccc } }
+
 /* Natal no menu: neve e lâmpadas do cordão */
 .snowflake { position: absolute; border-radius: 50%; background: #e8eef1; animation: snowfall linear infinite; will-change: transform; }
 /* cada floco fica parado em --t (menos movimento); caindo, vai de cima da tela até embaixo, balançando */

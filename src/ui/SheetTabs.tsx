@@ -1,7 +1,7 @@
 // Abas da ficha: combate (ataques e poderes), magias por círculo, mochila e notas.
 import { useState } from 'react'
 import { intent } from '../core/net'
-import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, pmLimit, sign, spellCost, spellDC, uid } from '../core/rules'
+import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, pmLimit, sign, sizeRule, spellCost, spellDC, uid } from '../core/rules'
 import { BOOKS, POWERS, SPELLS, powerTag } from '../core/catalog'
 import { toast } from '../core/store'
 import type { Attack, Attr, Item, Power, Spell } from '../core/types'
@@ -41,7 +41,10 @@ export function CombatTab({ ch, can, patch }: TabProps) {
           <h3 className="text-lg">Ataques</h3>
           {can('attacks') && <button className="btn min-h-7 text-sm" onClick={() => atk.add(newAttack())}>Novo ataque</button>}
         </div>
-        <p className="text-xs text-tinta-clara">O teste soma a perícia escolhida. No crítico, os dados de dano são multiplicados.</p>
+        <p className="text-xs text-tinta-clara">
+          O teste soma a perícia escolhida. No crítico, os dados de dano são multiplicados.
+          {sizeRule(ch).maneuver ? ` Manobras de combate (agarrar, derrubar, empurrar…): ${sign(sizeRule(ch).maneuver)} pelo tamanho (${ch.size}).` : ''}
+        </p>
         <div className="flex flex-col gap-2 mt-2">
           {ch.attacks.length === 0 && <Empty>Nenhum ataque ainda.</Empty>}
           {ch.attacks.map((a) => (

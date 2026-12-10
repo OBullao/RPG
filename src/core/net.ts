@@ -24,6 +24,7 @@ export type Intent =
   | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean; aprims?: Record<Id, number> }
   | { type: 'threatAttack'; tokenId: Id; attackId: Id; hidden?: boolean }
   | { type: 'rest'; charId: Id; kind: RestKind; care?: boolean }
+  | { type: 'endTurn' }
   | { type: 'levelup'; charId: Id; abilities: Record<number, string> }
 
 type Msg =
@@ -239,6 +240,16 @@ function handleIntent(pid: Id, i: Intent) {
   const hidden = ('hidden' in i && !!i.hidden) || undefined
   if (i.type === 'levelup') return applyLevelUp(pid, i.charId, i.abilities)
   if (i.type === 'rest') return doRest(pid, i.charId, i.kind, !!i.care)
+  if (i.type === 'endTurn') {
+    // só quem está na vez (ou o Mestre) passa a vez
+    const ini = c.initiative
+    const cur = ini.entries[ini.turn]
+    const tok = cur?.tokenId ? c.tokens[cur.tokenId] : undefined
+    if (!cur || (pid !== GM && !(tok && canMove(c, pid, tok)))) return
+    const turn = (ini.turn + 1) % ini.entries.length
+    hostDispatch({ type: 'init/set', initiative: { ...ini, turn, round: turn === 0 ? ini.round + 1 : ini.round } })
+    return push({ kind: 'system', text: `${cur.name} terminou a vez.` })
+  }
   if (i.type === 'threatAttack') {
     const t = c.tokens[i.tokenId]
     const a = t?.threat?.attacks.find((x) => x.id === i.attackId)
@@ -431,7 +442,7 @@ export function dispatch(a: Action) {
 }
 
 export function intent(i: Intent) {
-  if (i.type !== 'chat' && i.type !== 'levelup' && i.type !== 'rest' && i.hidden === undefined) {
+  if (i.type !== 'chat' && i.type !== 'levelup' && i.type !== 'rest' && i.type !== 'endTurn' && i.hidden === undefined) {
     const s = getSession()
     if (s.hidden && (isGm() || s.campaign?.perms.hiddenRolls)) {
       i = { ...i, hidden: true }

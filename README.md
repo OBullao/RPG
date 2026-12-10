@@ -161,6 +161,14 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - Perícia que já é treinada por outro motivo fica apagada. Depois de dois, os outros travam. Trocar de origem desfaz os benefícios da anterior.
 - Um lembrete no canto pede a escolha. Amnésico mostra a regra própria: o Mestre escolhe uma perícia e um poder, ou fica o poder Lembranças Graduais.
 
+### Etapa 20: tamanho das criaturas e barra de ações do jogador
+- **Tamanho (Tabela 1-21):** o tamanho da ficha soma na Furtividade (Minúsculo +5, Pequeno +2, Grande −2, Enorme −5, Colossal −10) e mostra o modificador de manobras na aba Combate. O token ligado ocupa o espaço da categoria (Grande 2×2, Enorme 3×3, Colossal 6×6), também ao mudar o tamanho depois.
+- **Barra de ações (jogadores),** inspirada na de Baldur's Gate 3, embaixo do mapa:
+  - Retrato redondo com um anel de PV (verde, âmbar ou vermelho), PM e condições. Clicar abre a ficha.
+  - Quadrinhos de ação em abas: Ataques (rola ataque e dano), Magias (com os aprimoramentos e o limite de PM), Poderes e Testes (Iniciativa entra na ordem, Percepção, Furtividade, resistências e as perícias treinadas). O que não dá para usar (sem PM, perícia só treinada) fica apagado.
+  - Botão redondo **Terminar a vez**: acende quando é a vez do jogador e passa a iniciativa adiante. Fora da vez, mostra de quem é.
+  - Pode ser recolhida (▾) e volta pelo botão "Ações de …".
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

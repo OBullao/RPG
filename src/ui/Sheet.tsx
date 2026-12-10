@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, canEditChar } from '../core/reducer'
-import { AMNESIC_NOTE, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
+import { AMNESIC_NOTE, SIZE_RULES, sizeRule, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
 import type { Attr, Character } from '../core/types'
 import { viewCenter } from './MapView'
@@ -126,7 +126,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
   }
   const placeToken = () => {
     const { x, y } = viewCenter()
-    dispatch({ type: 'token/upsert', token: { ...newToken(ch.name, Math.round(x), Math.round(y), ch.portrait), characterId: ch.id, showBars: !ch.npc } })
+    dispatch({ type: 'token/upsert', token: { ...newToken(ch.name, Math.round(x), Math.round(y), ch.portrait), characterId: ch.id, showBars: !ch.npc, size: sizeRule(ch).squares } })
   }
 
   return (
@@ -302,9 +302,11 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
       {listed('deity', 'Divindade', 'nenhuma', DEITIES)}
       <label>
         <span className="label">Tamanho</span>
-        <select className="paper-field" value={ch.size ?? 'Médio'} onChange={(e) => patch({ size: e.target.value })} disabled={!can('size')}>
+        <select className="paper-field" value={ch.size ?? 'Médio'} onChange={(e) => patch({ size: e.target.value })} disabled={!can('size')} title="Tabela 1-21: espaço no mapa e modificadores de Furtividade e manobras">
           {SIZES.map((x) => (
-            <option key={x} value={x}>{x}</option>
+            <option key={x} value={x}>
+              {x} (Furt. {sign(SIZE_RULES[x].stealth)}, manobras {sign(SIZE_RULES[x].maneuver)})
+            </option>
           ))}
         </select>
       </label>
@@ -403,7 +405,7 @@ function Reminders({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
   const origin = ch.originChoice && can('skills') && ch.origin && ORIGIN_BENEFITS[ch.origin] ? ch.origin : undefined
   if (!race?.choose && !klass && !origin) return null
   return (
-    <div className="fixed left-4 bottom-4 max-lg:bottom-16 z-40 flex flex-col gap-2 w-[min(360px,calc(100vw-32px))]" role="status" aria-live="polite">
+    <div className="fixed left-3 bottom-4 max-lg:bottom-16 z-40 flex flex-col gap-2 w-[min(304px,calc(100vw-24px))]" role="status" aria-live="polite">
       {race?.choose && <RaceChoice key={ch.id + ch.race} ch={ch} count={race.choose.count} except={race.choose.except} patch={patch} />}
       {origin && (
         <div className="frame lit p-3 text-sm levelup-in">
@@ -804,7 +806,8 @@ function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
     <div className="p-3">
       <p className="text-xs text-tinta-clara px-1 mb-2">
         Total = atributo + metade do nível + treino ({sign(trainingBonus(ch.level))} se treinado) + outros
-        {ch.armorPenalty ? ` − penalidade de armadura (${ch.armorPenalty}) nas marcadas com ◆` : ''}. Toque no nome para rolar. ✦ = só treinada; ◆ = sofre penalidade de armadura.
+        {ch.armorPenalty ? ` − penalidade de armadura (${ch.armorPenalty}) nas marcadas com ◆` : ''}
+        {sizeRule(ch).stealth ? `; Furtividade ${sign(sizeRule(ch).stealth)} pelo tamanho (${ch.size})` : ''}. Toque no nome para rolar. ✦ = só treinada; ◆ = sofre penalidade de armadura.
       </p>
       <table className="w-full text-sm">
         <thead className="text-tinta-clara text-xs">

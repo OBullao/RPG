@@ -9,6 +9,7 @@ import { DEFAULT_FACING, torchOf, visionRange } from '../core/vision'
 import type { Campaign, Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
+import ActionBar from './ActionBar'
 import EnemyBar from './EnemyBar'
 import GroupPanel from './GroupPanel'
 import GmSettings from './GmSettings'
@@ -233,7 +234,7 @@ export default function Table() {
             {right ? '›' : '‹'}
           </button>
           </div>
-          {isGm && <EnemyBar selected={selected} onSelect={setSelected} group={group} onGroup={setGroup} gmLayer={gmLayer} />}
+          {isGm ? <EnemyBar selected={selected} onSelect={setSelected} group={group} onGroup={setGroup} gmLayer={gmLayer} /> : <ActionBar />}
         </div>
 
         <aside className={`${right ? 'flex' : 'hidden'} flex-col w-[370px] max-lg:w-full shrink-0 border-l border-ferro pillars max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl`}>

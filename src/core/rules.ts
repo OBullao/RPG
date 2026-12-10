@@ -51,6 +51,16 @@ export const defense = (c: Character) => 10 + c.attrs.des + (c.armorBonus ?? 0) 
 export const spellDC = (c: Character) => 10 + halfLevel(c) + c.attrs[c.spellAttr ?? 'int']
 
 export const SIZES = ['Minúsculo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Colossal']
+/** Tabela 1-21: quadrados que ocupa no mapa (1,5 m cada) e modificadores de Furtividade e de manobras. */
+export const SIZE_RULES: Record<string, { squares: number; stealth: number; maneuver: number }> = {
+  Minúsculo: { squares: 1, stealth: 5, maneuver: -5 },
+  Pequeno: { squares: 1, stealth: 2, maneuver: -2 },
+  Médio: { squares: 1, stealth: 0, maneuver: 0 },
+  Grande: { squares: 2, stealth: -2, maneuver: 2 },
+  Enorme: { squares: 3, stealth: -5, maneuver: 5 },
+  Colossal: { squares: 6, stealth: -10, maneuver: 10 },
+}
+export const sizeRule = (c: Pick<Character, 'size'>) => SIZE_RULES[c.size ?? 'Médio'] ?? SIZE_RULES.Médio
 
 /**
  * Classes (Tabela 1-3 do livro básico): PV no 1º nível (+Con), PM por nível, perícias treinadas.
@@ -197,7 +207,7 @@ export function levelGains(c: Character, from: number, to: number) {
 export function skillBonus(c: Character, name: string) {
   const def = SKILLS.find((s) => s.name === name)
   const st = c.skills[name] ?? { trained: false, other: 0 }
-  return (def ? c.attrs[def.attr] : 0) + halfLevel(c) + (st.trained ? trainingBonus(c.level) : 0) + st.other - (def?.armor ? c.armorPenalty ?? 0 : 0)
+  return (def ? c.attrs[def.attr] : 0) + halfLevel(c) + (st.trained ? trainingBonus(c.level) : 0) + st.other - (def?.armor ? c.armorPenalty ?? 0 : 0) + (name === 'Furtividade' ? sizeRule(c).stealth : 0)
 }
 
 /** Perícia "somente treinada" sem treino não pode ser usada. */

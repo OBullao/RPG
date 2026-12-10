@@ -775,3 +775,19 @@ describe('benefícios de origem', () => {
     expect(toggleOriginBenefit(sold, 'poder', 'um poder de combate a sua escolha').powers?.[0].name).toBe('Poder de combate (escolha qual)')
   })
 })
+
+import { sizeRule } from './rules'
+describe('tamanho (Tabela 1-21)', () => {
+  it('Furtividade e manobras pelo tamanho; token ligado ocupa o espaço da categoria', () => {
+    let c = newCampaign('x')
+    const ch = { ...newCharacter('Hynne', 'p1'), size: 'Pequeno' }
+    c = reduce(c, { type: 'char/upsert', char: ch })
+    const t = { ...newToken('Hynne', 0, 0), characterId: ch.id }
+    c = reduce(c, { type: 'token/upsert', token: t })
+    expect(skillBonus(c.characters[ch.id], 'Furtividade') - skillBonus({ ...c.characters[ch.id], size: 'Médio' }, 'Furtividade')).toBe(2)
+    expect(sizeRule(c.characters[ch.id]).maneuver).toBe(-2)
+    c = reduce(c, { type: 'char/patch', id: ch.id, patch: { size: 'Enorme' } })
+    expect(c.tokens[t.id].size).toBe(3)
+    expect(sizeRule(c.characters[ch.id])).toEqual({ squares: 3, stealth: -5, maneuver: 5 })
+  })
+})

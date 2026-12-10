@@ -1,7 +1,7 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged, opCovers } from './fog'
-import { CONDITIONS, MARKERS, ORIGIN_BENEFITS, toggleOriginBenefit, tokenBars, uid, withAuto } from './rules'
+import { CONDITIONS, MARKERS, ORIGIN_BENEFITS, SIZE_RULES, toggleOriginBenefit, tokenBars, uid, withAuto } from './rules'
 import type { Action, Campaign, Character, Explored, FogOp, Id, Marker, Scene, SceneAction, SceneData, Token } from './types'
 import { cellKey, controllers, explore, exploreCell, pathBetween, pointSeen, seenBy, sightOf, tokenMemory, torchOf } from './vision'
 
@@ -244,7 +244,13 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return { ...c, characters: { ...c.characters, [a.char.id]: a.char } }
     case 'char/patch': {
       const ch = c.characters[a.id]
-      return ch ? { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...withAuto(ch, a.patch) } } } : c
+      if (!ch) return c
+      const n = { ...c, characters: { ...c.characters, [a.id]: { ...ch, ...withAuto(ch, a.patch) } } }
+      const sq = a.patch.size && a.patch.size !== ch.size ? SIZE_RULES[a.patch.size]?.squares : undefined
+      if (!sq) return n
+      // tamanho novo na ficha: os tokens ligados a ela passam a ocupar o espaço da Tabela 1-21, em todos os mapas
+      const resize = (d: SceneData): SceneData => ({ ...d, tokens: mapValues(d.tokens, (t) => (t.characterId === a.id ? { ...t, size: sq } : t)) })
+      return { ...withScene(n, undefined, resize), scenes: mapValues(n.scenes, resize) }
     }
     case 'char/originPick': {
       const ch = c.characters[a.id]
