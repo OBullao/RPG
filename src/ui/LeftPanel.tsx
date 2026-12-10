@@ -140,9 +140,11 @@ function Log() {
 }
 
 function ChatItem({ e }: { e: LogEntry }) {
+  const toName = useSession((s) => (e.to ? (e.to === GM ? 'Mestre' : s.campaign?.players[e.to]?.name ?? 'jogador') : ''))
   return (
-    <p className="text-sm break-words">
-      <span className={e.authorId === GM ? 'text-lamparina font-bold' : 'font-bold'}>{e.author}</span> <span className="text-osso/90">{e.text}</span>
+    <p className={`text-sm break-words ${e.to ? 'border-l-2 border-lodo pl-2' : ''}`}>
+      <span className={e.authorId === GM ? 'text-lamparina font-bold' : 'font-bold'}>{e.author}</span>
+      {e.to && <span className="text-lodo-claro text-xs"> em segredo para {toName}</span>} <span className="text-osso/90">{e.text}</span>
     </p>
   )
 }
@@ -231,13 +233,17 @@ function Roller() {
   const isGm = useSession((s) => s.me === GM)
   const allowHidden = useSession((s) => s.me === GM || !!s.campaign?.perms.hiddenRolls)
   const hidden = useSession((s) => s.hidden)
+  const me = useSession((s) => s.me)
+  const players = useSession((s) => s.campaign?.players)
   const [text, setText] = useState('')
+  const [to, setTo] = useState('')
+  const targets = [...(isGm ? [] : [[GM, 'o Mestre']]), ...Object.values(players ?? {}).filter((p) => p.id !== me).map((p) => [p.id, p.name])]
   const rollF = (formula: string) => intent({ type: 'roll', formula })
   const submit = () => {
     const t = text.trim()
     if (!t) return
     if (isFormula(t)) rollF(t)
-    else intent({ type: 'chat', text: t })
+    else intent({ type: 'chat', text: t, to: to || undefined })
     setText('')
   }
   return (
@@ -250,9 +256,22 @@ function Roller() {
         ))}
       </div>
       <form className="flex gap-1" onSubmit={(e) => (e.preventDefault(), submit())}>
-        <input className="field" placeholder="Mensagem ou fórmula (1d20+5)" value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensagem ou fórmula de dados" />
+        <input className="field" placeholder={to ? 'Mensagem secreta' : 'Mensagem ou fórmula (1d20+5)'} value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensagem ou fórmula de dados" />
         <button className="btn">Enviar</button>
       </form>
+      {targets.length > 0 && (
+        <label className="flex items-center gap-1.5 text-sm text-cinza mt-1.5">
+          Mensagem para
+          <select className={`field min-h-7 py-0 w-auto flex-1 ${to ? 'text-lodo-claro' : ''}`} value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">todos</option>
+            {targets.map(([id, name]) => (
+              <option key={id} value={id}>
+                só {name} (secreta)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {allowHidden && (
         <label className="flex items-center gap-1.5 text-sm text-cinza mt-1.5">
           <input type="checkbox" checked={hidden} onChange={(e) => setSession({ hidden: e.target.checked })} />

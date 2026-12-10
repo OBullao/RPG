@@ -521,3 +521,36 @@ describe('raças e perícias de classe', () => {
     expect(a.classChoice).toBe(true)
   })
 })
+
+describe('combate e conversa', () => {
+  it('condição com prazo perde uma rodada no começo do turno do token e sai em 0', () => {
+    let c = newCampaign('x')
+    const orc = { ...newToken('Orc', 0, 0), conditions: ['Caído', 'Abalado'], condTurns: { Caído: 2 } }
+    c = reduce(c, { type: 'token/upsert', token: orc })
+    const entries = [{ id: 'i1', name: 'Ayla', value: 20 }, { id: 'i2', name: 'Orc', value: 10, tokenId: orc.id }]
+    c = reduce(c, { type: 'init/set', initiative: { entries, turn: 0, round: 1 } })
+    c = reduce(c, { type: 'init/set', initiative: { entries, turn: 1, round: 1 } }) // vez do Orc
+    expect(c.tokens[orc.id].condTurns).toEqual({ Caído: 1 })
+    c = reduce(c, { type: 'init/set', initiative: { entries, turn: 1, round: 1 } }) // mesma vez: não conta de novo
+    expect(c.tokens[orc.id].condTurns).toEqual({ Caído: 1 })
+    c = reduce(c, { type: 'init/set', initiative: { entries, turn: 0, round: 2 } })
+    c = reduce(c, { type: 'init/set', initiative: { entries, turn: 1, round: 2 } })
+    expect(c.tokens[orc.id].conditions).toEqual(['Abalado']) // sem prazo fica
+    expect(c.log.at(-1)?.text).toBe('Orc: acabou Caído.')
+    c = reduce(c, { type: 'token/patch', id: orc.id, patch: { condTurns: { Abalado: 3 } } })
+    c = reduce(c, { type: 'token/patch', id: orc.id, patch: { conditions: [] } })
+    expect(c.tokens[orc.id].condTurns).toEqual({}) // tirou a condição, tirou a contagem
+  })
+  it('mensagem secreta: só quem mandou, quem recebe e o Mestre veem', () => {
+    let c = newCampaign('x')
+    const msg = (id: string, authorId: string, to?: string) => ({ type: 'log/push', entry: { id, at: 0, authorId, author: authorId, kind: 'chat', text: 'oi', to } }) as Action
+    c = reduce(c, msg('l1', 'p1', GM))
+    c = reduce(c, msg('l2', GM, 'p2'))
+    c = reduce(c, msg('l3', 'p3'))
+    const ids = (pid: string) => viewFor(c, pid).log.map((e) => e.id)
+    expect(ids('p1')).toEqual(['l1', 'l3'])
+    expect(ids('p2')).toEqual(['l2', 'l3'])
+    expect(ids('p3')).toEqual(['l3'])
+    expect(ids(GM)).toEqual(['l1', 'l2', 'l3'])
+  })
+})

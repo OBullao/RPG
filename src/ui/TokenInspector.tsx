@@ -140,6 +140,28 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
         </fieldset>
       )}
       <Conditions t={t} onChange={(conditions) => patch({ conditions })} />
+      {(t.conditions?.length ?? 0) > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 items-center">
+          <span className="label mb-0 w-full">Rodadas (vazio = até tirar; some no começo do turno dele)</span>
+          {t.conditions!.map((k) => (
+            <label key={k} className="flex items-center gap-1 text-xs">
+              {k}
+              <Field
+                numeric
+                value={t.condTurns?.[k] || ''}
+                placeholder="—"
+                onCommit={(n) => {
+                  const { [k]: _old, ...rest } = t.condTurns ?? {}
+                  const v = Math.max(0, Math.round(n))
+                  patch({ condTurns: v ? { ...rest, [k]: v } : rest })
+                }}
+                className="field num w-10 min-h-6 py-0 px-1 text-center"
+                aria-label={`Rodadas de ${k}`}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       {players.length > 0 && (
         <fieldset>
           <legend className="label">Quem pode mover {ch?.owner ? `(além de ${c.players[ch.owner]?.name ?? 'dono da ficha'})` : ''}</legend>

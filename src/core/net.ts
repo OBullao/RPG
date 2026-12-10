@@ -3,7 +3,7 @@
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
 import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
-import { saveAsset, saveCampaign } from './persist'
+import { saveAsset, saveBackup, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
 import { attackBonus, levelGains, multiplyDice, sign, uid } from './rules'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
@@ -19,7 +19,7 @@ const PEER_OPTS: PeerOptions = env.VITE_PEER_HOST
 
 export type Intent =
   | { type: 'roll'; formula: string; label?: string; hidden?: boolean; init?: { name: string; tokenId?: Id } }
-  | { type: 'chat'; text: string }
+  | { type: 'chat'; text: string; to?: Id }
   | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean }
   | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean }
   | { type: 'levelup'; charId: Id; abilities: Record<number, string> }
@@ -176,6 +176,12 @@ function hostDispatch(a: Action) {
   const c = getSession().campaign
   if (!c) return
   setSession({ campaign: reduce(c, a) })
+  changed()
+}
+
+let lastBackup = 0
+/** Campanha mudou no Mestre: manda aos jogadores logo e salva no navegador logo depois. */
+function changed() {
   flushTimer ||= window.setTimeout(() => {
     flushTimer = 0
     links.forEach(flush)
@@ -183,8 +189,35 @@ function hostDispatch(a: Action) {
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     const cur = getSession().campaign
-    if (cur) saveCampaign(cur).catch((e) => toast('Não consegui salvar no navegador: ' + e))
+    if (!cur) return
+    saveCampaign(cur).catch((e) => toast('Não consegui salvar no navegador: ' + e))
+    if (Date.now() - lastBackup > 60_000) {
+      lastBackup = Date.now()
+      saveBackup(cur).catch(() => {})
+    }
   }, 800)
+}
+
+// Desfazer do Mestre: guarda a campanha antes de cada ação dele. Ações em sequência rápida (arrastar, "ocultar todos") viram um passo só.
+const undoStack: Campaign[] = []
+let lastSnap = 0
+function snapshot(c: Campaign) {
+  if (Date.now() - lastSnap > 600 || !undoStack.length) undoStack.push(c)
+  lastSnap = Date.now()
+  if (undoStack.length > 60) undoStack.shift()
+  setSession({ undos: undoStack.length })
+}
+export function undo() {
+  const cur = getSession().campaign
+  let prev = undoStack.pop()
+  while (prev && cur && prev.id !== cur.id) prev = undoStack.pop() // de outra campanha: descarta
+  setSession({ undos: undoStack.length })
+  if (!prev || !cur) return toast('Nada para desfazer.')
+  // conversa, rolagens e jogadores seguem como estão: desfazer é só para o que o Mestre mexeu
+  setSession({ campaign: { ...prev, log: cur.log, players: cur.players, secrets: cur.secrets } })
+  lastSnap = 0
+  changed()
+  toast('Desfeito.')
 }
 
 function handleIntent(pid: Id, i: Intent) {
@@ -195,7 +228,8 @@ function handleIntent(pid: Id, i: Intent) {
     hostDispatch({ type: 'log/push', entry: { id: uid('l_'), at: Date.now(), authorId: pid, author, kind: 'chat', ...e } })
   if (i.type === 'chat') {
     const text = String(i.text ?? '').trim().slice(0, 500)
-    if (text) push({ kind: 'chat', text })
+    const to = typeof i.to === 'string' && (i.to === GM || c.players[i.to]) && i.to !== pid ? i.to : undefined
+    if (text) push({ kind: 'chat', text, to })
     return
   }
   // rolagem só para o Mestre: o Mestre pode tirar essa opção dos jogadores
@@ -352,8 +386,11 @@ export function dispatch(a: Action) {
   // ação de mapa sem mapa definido: vale para o que o Mestre está preparando agora
   if (isGm() && SCENE_ACTIONS.has(a.type) && !(a as SceneAction).scene && getSession().editScene)
     a = { ...a, scene: getSession().editScene } as Action
-  if (isGm()) hostDispatch(a)
-  else send(hostConn, { t: 'act', a })
+  if (isGm()) {
+    const c = getSession().campaign
+    if (c) snapshot(c)
+    hostDispatch(a)
+  } else send(hostConn, { t: 'act', a })
 }
 
 export function intent(i: Intent) {
@@ -386,7 +423,8 @@ export function addAsset(data: string): Id {
 
 /** Mestre troca a campanha inteira (importar). Mantém o código da sala para ninguém cair. */
 export function replaceCampaign(c: Campaign, assets: Record<Id, string>) {
-  setSession({ campaign: c, assets })
+  undoStack.length = 0
+  setSession({ campaign: c, assets, undos: 0 })
   for (const l of links) {
     l.sent.clear()
     flush(l)

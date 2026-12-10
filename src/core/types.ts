@@ -31,6 +31,7 @@ export type Token = {
   controlledBy: Id[] // jogadores que podem mover (além do dono da ficha ligada)
   showBars: boolean // jogadores veem PV/PM?
   conditions?: string[] // nomes de CONDITIONS (rules.ts)
+  condTurns?: Record<string, number> // rodadas que faltam de cada condição (some no começo do turno em que chega a 0)
   layer?: 'gm' // Camada do Mestre: nunca sai do computador do Mestre
   facing?: number // para onde olha, em graus (0 = direita, -90 = para cima)
   vision?: { angle: number; range: number } // cone de visão: abertura em graus, alcance em metros
@@ -132,6 +133,7 @@ export type LogEntry = {
   hidden?: boolean // rolagem oculta: só o Mestre vê
   crit?: boolean // ataque que caiu na margem de ameaça
   detail?: string // texto do poder ou da magia usada
+  to?: Id // mensagem secreta: só quem mandou, quem recebe e o Mestre veem
 }
 
 export type InitEntry = { id: Id; name: string; value: number; tokenId?: Id }

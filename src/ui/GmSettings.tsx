@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, replaceCampaign } from '../core/net'
 import { leaveTable } from './Lobby'
-import { exportFile, readFile, replaceAll } from '../core/persist'
+import { exportFile, listBackups, readFile, replaceAll, saveCampaign } from '../core/persist'
 import { CLASSES, migrate } from '../core/rules'
 import { getSession, toast, useSession } from '../core/store'
 import type { Grid, Perms } from '../core/types'
@@ -174,9 +174,44 @@ export default function GmSettings({ onClose }: { onClose: () => void }) {
             <button className="btn" onClick={() => exportFile(getSession().campaign!, getSession().assets)}>Exportar .json</button>
             <button className="btn" onClick={importJson}>Importar .json</button>
           </div>
+          <Backups />
           <button className="btn btn-danger" onClick={leave}>Fechar mesa</button>
         </section>
       </div>
+    </div>
+  )
+}
+
+/** Cópias automáticas que o navegador guarda (últimas 3 horas, de 20 em 20 minutos). */
+function Backups() {
+  const [list, setList] = useState<Awaited<ReturnType<typeof listBackups>> | null>(null)
+  const restore = async (b: NonNullable<typeof list>[number]) => {
+    const cur = getSession().campaign!
+    const when = new Date(b.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    if (!confirm(`Voltar a campanha para como estava às ${when}? O que mudou depois disso se perde.`)) return
+    const next = migrate({ ...b.campaign, code: cur.code, log: cur.log, players: cur.players, secrets: cur.secrets })
+    replaceCampaign(next, getSession().assets)
+    await saveCampaign(next)
+    toast(`Campanha de volta às ${when}.`)
+  }
+  if (!list)
+    return (
+      <button className="btn" onClick={() => listBackups().then(setList)} title="O navegador guarda uma cópia a cada 20 minutos, das últimas 3 horas">
+        Ver cópias automáticas
+      </button>
+    )
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="label">Cópias automáticas (a cada 20 minutos)</span>
+      {list.length === 0 && <p className="text-sm text-cinza">Ainda não tem nenhuma. A primeira aparece um minuto depois de você mexer na mesa.</p>}
+      {list.map((b) => (
+        <div key={b.at} className="flex items-center gap-2 text-sm">
+          <span className="flex-1 truncate">
+            <span className="num">{new Date(b.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span> {b.campaign.name}
+          </span>
+          <button className="btn min-h-7 text-xs" onClick={() => restore(b)}>Voltar para esta</button>
+        </div>
+      ))}
     </div>
   )
 }

@@ -589,7 +589,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
           style={{ left: view.x + hovered.x * view.scale + ((hovered.size * g.size) / 2) * view.scale + 8, top: view.y + hovered.y * view.scale - 12 }}
           role="tooltip"
         >
-          <span className="font-bold">{hovered.name}</span>: {hovered.conditions!.join(', ')}
+          <span className="font-bold">{hovered.name}</span>: {hovered.conditions!.map((k) => (hovered.condTurns?.[k] ? `${k} (${hovered.condTurns[k]} rod.)` : k)).join(', ')}
         </div>
       )}
       {/* aumentar e diminuir o mapa */}

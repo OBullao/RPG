@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { dispatch } from '../core/net'
+import { dispatch, intent } from '../core/net'
 import { ALL, canMove } from '../core/reducer'
-import { CONDITIONS, tokenBars } from '../core/rules'
+import { CONDITIONS, sign, skillBonus, tokenBars } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Token } from '../core/types'
 import { mapApi } from './MapView'
@@ -41,6 +41,11 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
     onSelect(t.id)
     mapApi.current?.focus(t.x, t.y)
   }
+  const rollAll = () =>
+    list.forEach((t) => {
+      const ch = t.characterId ? c.characters[t.characterId] : undefined
+      intent({ type: 'roll', formula: `1d20${sign(ch ? skillBonus(ch, 'Iniciativa') : 0)}`, label: `${t.name}: Iniciativa`, init: { name: t.name, tokenId: t.id } })
+    })
   const setLayer = (ts: Token[], hide: boolean) => ts.forEach((t) => dispatch({ type: 'token/patch', id: t.id, patch: { layer: hide ? 'gm' : undefined } }))
 
   if (!open)
@@ -69,6 +74,9 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
         <span className="flex-1" />
         {list.length > 0 && (
           <>
+            <button className="btn min-h-7 text-sm" onClick={rollAll} title="Rola 1d20 + Iniciativa da ficha de cada inimigo da lista e põe na ordem">
+              Rolar iniciativa
+            </button>
             <button className="btn min-h-7 text-sm" onClick={() => setLayer(list, false)} disabled={hiddenCount === 0} title="Os jogadores passam a receber esses tokens (se estiverem à vista)">
               Mostrar todos
             </button>
@@ -127,7 +135,7 @@ export default function EnemyBar({ selected, onSelect }: { selected: Id | null; 
                 )}
                 <div className="flex items-center gap-1 min-h-5" title={(t.conditions ?? []).join(', ') || 'Sem condições'}>
                   {(t.conditions ?? []).slice(0, 5).map((n) => (
-                    <span key={n} className="text-[10px] px-1 font-bold text-osso" style={{ background: COND[n]?.color ?? '#333' }}>{COND[n]?.short ?? n.slice(0, 2)}</span>
+                    <span key={n} className="text-[10px] px-1 font-bold text-osso" style={{ background: COND[n]?.color ?? '#333' }}>{COND[n]?.short ?? n.slice(0, 2)}{t.condTurns?.[n] ? ` ${t.condTurns[n]}` : ''}</span>
                   ))}
                   {(t.conditions?.length ?? 0) > 5 && <span className="text-[10px] text-cinza">+{t.conditions!.length - 5}</span>}
                   {(t.conditions?.length ?? 0) === 0 && <span className="text-[11px] text-cinza">sem condições</span>}

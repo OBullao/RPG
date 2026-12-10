@@ -18,6 +18,7 @@ export type Session = {
   editScene?: Id // Mestre preparando outro mapa (vazio = o ao vivo)
   viewAs?: Id // Mestre vendo como um jogador ('*': todos; 'tok:<id>': pelos olhos de um token)
   levelUpFor?: Id // ficha com a janela de subida de nível aberta
+  undos?: number // quantas ações do Mestre dá para desfazer
 }
 
 const savedVolume = () => {

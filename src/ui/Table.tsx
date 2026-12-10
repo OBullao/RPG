@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
-import { addAsset, dispatch } from '../core/net'
+import { addAsset, dispatch, undo } from '../core/net'
+import { exportFile, lastExport } from '../core/persist'
 import { ALL, GM, TOKEN_VIEW, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { MARKERS, newToken } from '../core/rules'
 import { getSession, setSession, toast, useSession } from '../core/store'
@@ -76,6 +77,7 @@ export default function Table() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && isGm) return void (e.preventDefault(), undo())
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
       const c = editCampaign()
@@ -148,6 +150,7 @@ export default function Table() {
               {isGm && (
                 <>
                   <span className="w-px self-stretch bg-ferro mx-0.5 shrink-0" />
+                  <UndoButton />
                   <button className="btn" onClick={async () => setSelected((await createTokenFromFile(gmLayer)) ?? null)}>
                     Novo token
                   </button>
@@ -227,6 +230,36 @@ export default function Table() {
       <LevelUp />
       {!isGm && <HandoutPopup />}
     </div>
+  )
+}
+
+function UndoButton() {
+  const n = useSession((s) => s.undos ?? 0)
+  return (
+    <button className="btn px-2" onClick={undo} disabled={!n} title="Desfazer a última coisa que você mexeu (Ctrl+Z)" aria-label="Desfazer (Ctrl+Z)">
+      ↶
+    </button>
+  )
+}
+
+/** Lembrete de cópia: depois de meia hora mexendo sem baixar o .json, o botão acende. */
+function BackupButton() {
+  const c = useSession((s) => s.campaign!)
+  const [, tick] = useState(0)
+  const [since] = useState(() => Date.now())
+  useEffect(() => {
+    const i = setInterval(() => tick((n) => n + 1), 60_000)
+    return () => clearInterval(i)
+  }, [])
+  const due = Date.now() - Math.max(lastExport(c.id), since) > 30 * 60_000
+  return (
+    <button
+      className={`btn ${due ? 'btn-lamp' : ''}`}
+      onClick={() => (exportFile(getSession().campaign!, getSession().assets), tick((n) => n + 1))}
+      title="Baixa a campanha inteira num arquivo .json. Guarde no seu PC: se o navegador for limpo, é com ele que você volta."
+    >
+      {due ? 'Baixar cópia ●' : 'Baixar cópia'}
+    </button>
   )
 }
 
@@ -420,6 +453,7 @@ function TopBar({ onSettings }: { onSettings: () => void }) {
         </span>
       )}
       <AudioButton />
+      {isGm && <BackupButton />}
       {isGm && <ScenesButton />}
       {isGm ? (
         <button className="btn text-sm min-h-8 max-sm:px-2" onClick={onSettings}>

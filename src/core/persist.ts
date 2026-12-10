@@ -37,7 +37,25 @@ export async function replaceAll(campaign: Campaign, assets: Record<Id, string>)
   for (const [id, data] of Object.entries(assets)) await saveAsset(id, data)
 }
 
+/** Cópias automáticas no navegador: uma a cada 20 minutos, guardando as últimas 3 horas (9 vagas que se revezam). */
+const BACKUP_EVERY = 20 * 60_000
+export const saveBackup = (c: Campaign) =>
+  run('readwrite', (s) => s.put({ at: Date.now(), campaign: c }, `backup:${Math.floor(Date.now() / BACKUP_EVERY) % 9}`))
+export async function listBackups(): Promise<{ at: number; campaign: Campaign }[]> {
+  const keys = ((await run('readonly', (s) => s.getAllKeys())) as string[]).filter((k) => k.startsWith('backup:'))
+  const out = await Promise.all(keys.map((k) => run('readonly', (s) => s.get(k)) as Promise<{ at: number; campaign: Campaign }>))
+  return out.filter(Boolean).sort((a, b) => b.at - a.at)
+}
+
+/** Quando foi baixada a última cópia .json desta campanha (para lembrar o Mestre). */
+export const lastExport = (id: Id) => Number(localStorage.getItem('mesa-t20:export:' + id) || 0)
+
 export function exportFile(campaign: Campaign, assets: Record<Id, string>) {
+  try {
+    localStorage.setItem('mesa-t20:export:' + campaign.id, String(Date.now()))
+  } catch {
+    /* sem localStorage: só não lembra */
+  }
   const blob = new Blob([JSON.stringify({ app: 'mesa-t20', v: 1, campaign, assets })], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)

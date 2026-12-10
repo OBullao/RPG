@@ -1,7 +1,7 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
 import { fogged } from './fog'
-import { CONDITIONS, MARKERS, tokenBars, withAuto } from './rules'
+import { CONDITIONS, MARKERS, tokenBars, uid, withAuto } from './rules'
 import type { Action, Campaign, Character, Explored, Id, Marker, SceneAction, SceneData, Token } from './types'
 import { cellKey, explore, exploreCell, pointSeen, seenBy, sightOf } from './vision'
 
@@ -123,6 +123,8 @@ function reduceScene(d: SceneData, a: SceneAction, chars: Record<Id, Character>)
       const t = d.tokens[a.id]
       if (!t) return d
       const n = { ...t, ...a.patch }
+      // condição tirada leva junto a contagem de rodadas dela
+      if (a.patch.conditions && n.condTurns) n.condTurns = Object.fromEntries(Object.entries(n.condTurns).filter(([k]) => n.conditions!.includes(k)))
       return moved({ ...d, tokens: { ...d.tokens, [a.id]: n } }, chars, t, n)
     }
     case 'token/remove':
@@ -186,8 +188,12 @@ export function reduce(c: Campaign, a: Action): Campaign {
       const n = withScene(c, undefined, unlink)
       return { ...n, characters: without(c.characters, a.id), scenes: Object.fromEntries(Object.entries(c.scenes).map(([id, d]) => [id, unlink(d)])) }
     }
-    case 'init/set':
-      return { ...c, initiative: a.initiative }
+    case 'init/set': {
+      const n = { ...c, initiative: a.initiative }
+      const now = a.initiative.entries[a.initiative.turn]
+      if (!now?.tokenId || now.id === c.initiative.entries[c.initiative.turn]?.id) return n
+      return tickConditions(n, now.tokenId)
+    }
     case 'log/push': {
       const log = [...c.log, a.entry]
       return { ...c, log: log.length > LOG_MAX ? log.slice(-300) : log }
@@ -213,6 +219,24 @@ export function reduce(c: Campaign, a: Action): Campaign {
       return { ...c, classNotes: { ...c.classNotes, [a.cls]: { ...cur, [a.level]: a.text } } }
     }
   }
+}
+
+/** Começo do turno do token: as condições com prazo perdem uma rodada; as que chegam a 0 saem e a mesa fica sabendo. */
+function tickConditions(c: Campaign, id: Id): Campaign {
+  const t = c.tokens[id]
+  if (!t?.condTurns || !Object.keys(t.condTurns).length) return c
+  const condTurns: Record<string, number> = {}
+  const ended: string[] = []
+  for (const [k, n] of Object.entries(t.condTurns)) {
+    if (!t.conditions?.includes(k)) continue
+    if (n <= 1) ended.push(k)
+    else condTurns[k] = n - 1
+  }
+  const conditions = (t.conditions ?? []).filter((k) => !ended.includes(k))
+  const tokens = { ...c.tokens, [id]: { ...t, conditions, condTurns } }
+  if (!ended.length) return { ...c, tokens }
+  const entry = { id: uid('l_'), at: Date.now(), authorId: GM, author: t.name, kind: 'system' as const, text: `${t.name}: acabou ${ended.join(', ')}.`, hidden: t.layer === 'gm' || undefined }
+  return { ...c, tokens, log: [...c.log, entry] }
 }
 
 const HIDDEN_BARS = { pv: 0, pvMax: 0, pm: 0, pmMax: 0 }
@@ -267,7 +291,7 @@ export function viewFor(c: Campaign, pid: Id): Campaign {
   const entries = c.initiative.entries.filter((e) => !(e.tokenId && c.tokens[e.tokenId]?.layer === 'gm'))
   const initiative =
     entries.length === c.initiative.entries.length ? c.initiative : { ...c.initiative, entries, turn: entries.findIndex((e) => e.id === activeId) }
-  return { ...rest, scenes: NO_SCENES, walls: NO_WALLS, sight, explored: mine ? { [pid]: mine } : NO_EXPLORED, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden) }
+  return { ...rest, scenes: NO_SCENES, walls: NO_WALLS, sight, explored: mine ? { [pid]: mine } : NO_EXPLORED, characters, tokens, markers, handouts, initiative, log: c.log.filter((e) => !e.hidden && (!e.to || e.to === pid || e.authorId === pid)) }
 }
 
 /** Mestre olhando pelos olhos de um token só (até um inimigo oculto): o token vira do "observador" e o resto segue a visão do jogador. */
