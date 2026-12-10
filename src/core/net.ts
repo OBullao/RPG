@@ -1,11 +1,13 @@
 // Conexão ao vivo sem servidor próprio: o navegador do Mestre é a sala (PeerJS / WebRTC).
 // Jogadores mandam pedidos; o Mestre confere permissão, aplica e devolve a cada um só o que ele pode ver.
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
+import { aimAt, aimMods, aimProblem } from './aim'
 import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
 import { saveAsset, saveBackup, saveCampaign } from './persist'
 import { GM, allowed, assetRefs, canMove, reduce, viewFor } from './reducer'
-import { CLASS_TABLE, REST, attackBonus, levelGains, multiplyDice, pmLimit, restGains, sign, uid, type RestKind } from './rules'
+import { CLASS_TABLE, REST, attackBonus, defense, levelGains, multiplyDice, pmLimit, restGains, sign, uid, type RestKind } from './rules'
+import { blockers } from './vision'
 import { emitLocal, getSession, localMe, setSession, toast, type Ev } from './store'
 import { SCENE_ACTIONS, type Action, type Attack, type Campaign, type Character, type Id, type LogEntry, type SceneAction, type Spell } from './types'
 
@@ -20,7 +22,7 @@ const PEER_OPTS: PeerOptions = env.VITE_PEER_HOST
 export type Intent =
   | { type: 'roll'; formula: string; label?: string; hidden?: boolean; init?: { name: string; tokenId?: Id } }
   | { type: 'chat'; text: string; to?: Id }
-  | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean }
+  | { type: 'attack'; charId: Id; attackId: Id; hidden?: boolean; targetId?: Id }
   | { type: 'use'; charId: Id; kind: 'power' | 'spell'; id: Id; hidden?: boolean; aprims?: Record<Id, number> }
   | { type: 'threatAttack'; tokenId: Id; attackId: Id; hidden?: boolean }
   | { type: 'rest'; charId: Id; kind: RestKind; care?: boolean }
@@ -267,7 +269,7 @@ function handleIntent(pid: Id, i: Intent) {
   if (i.type === 'attack' || i.type === 'use') {
     const ch = c.characters[i.charId]
     if (!ch || (pid !== GM && ch.owner !== pid)) return
-    if (i.type === 'attack') return doAttack(pid, ch, i.attackId, !!hidden, push)
+    if (i.type === 'attack') return doAttack(pid, c, ch, i.attackId, !!hidden, push, i.targetId)
     return doUse(pid, ch, i.kind, i.id, !!hidden, push, i.aprims)
   }
   if (i.type !== 'roll') return
@@ -295,21 +297,45 @@ function handleIntent(pid: Id, i: Intent) {
 type Push = (e: Partial<LogEntry>) => void
 
 /** Ataque: teste com a perícia da ficha e, em seguida, o dano (dados multiplicados no crítico). */
-function doAttack(pid: Id, ch: Character, attackId: Id, hidden: boolean, push: Push) {
+function doAttack(pid: Id, c: Campaign, ch: Character, attackId: Id, hidden: boolean, push: Push, targetId?: Id) {
   const a = ch.attacks.find((x) => x.id === attackId)
-  if (a) rollAttack(pid, `${ch.name}: ${a.name}`, attackBonus(ch, a), a, hidden, push)
+  if (!a) return
+  const label = `${ch.name}: ${a.name}`
+  const to = targetId ? c.tokens[targetId] : undefined
+  const from = to && Object.values(c.tokens).find((t) => t.characterId === ch.id && t.layer !== 'gm' && t.id !== to.id)
+  if (!to || !from) return rollAttack(pid, label, attackBonus(ch, a), a, hidden, push)
+  // alcance e o que está no caminho, com as paredes e portas de verdade (o jogador não as recebe)
+  const x = aimAt({ grid: c.scene.grid, walls: blockers(c), tokens: Object.values(c.tokens).filter((t) => t.layer !== 'gm'), characters: c.characters }, a, from, to)
+  const problem = aimProblem(x, to.name, a.name)
+  if (problem) return reply(pid, problem)
+  const tch = to.characterId ? c.characters[to.characterId] : undefined
+  const def = tch ? defense(tch) : to.threat?.defense
+  const mods = aimMods(x)
+  rollAttack(pid, `${label} → ${to.name}`, attackBonus(ch, a), a, hidden, push, { name: to.name, def: def === undefined ? undefined : def + mods.def, atk: mods.atk, notes: mods.notes })
 }
 
-/** Teste de ataque com o bônus pronto (ficha ou ameaça) e, em seguida, o dano. */
-function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: boolean, push: Push) {
+/** Alvo do ataque: Defesa (com cobertura) e ajustes no teste; sem Defesa conhecida, o Mestre decide. */
+type Vs = { name: string; def?: number; atk: number; notes: string[] }
+
+/** Teste de ataque com o bônus pronto (ficha ou ameaça) e, em seguida, o dano. Contra um alvo, o dano só sai se acertar. */
+function rollAttack(pid: Id, label: string, bonus: number, a: Attack, hidden: boolean, push: Push, vs?: Vs) {
   let r
   try {
-    r = roll(`1d20${sign(bonus)}`)
+    r = roll(`1d20${sign(bonus + (vs?.atk ?? 0))}`)
   } catch (e) {
     return reply(pid, (e as Error).message)
   }
-  const crit = r.nat !== undefined && r.nat >= Math.max(2, Math.min(20, a.crit))
+  const hit = vs?.def === undefined ? undefined : r.total >= vs.def
+  const crit = r.nat !== undefined && r.nat >= Math.max(2, Math.min(20, a.crit)) && hit !== false // crítico só vale se acertar
   push({ kind: 'roll', roll: r, label: label.slice(0, 60), hidden: hidden || undefined, crit: crit || undefined })
+  if (vs) {
+    const why = vs.notes.length ? ` (${vs.notes.join('; ')})` : ''
+    const text = hit === undefined ? `Defesa de ${vs.name} desconhecida: o Mestre decide se acertou${why}.` : hit ? `Acertou ${vs.name}${crit ? ' com um crítico' : ''}!${why}` : `Errou ${vs.name}.${why}`
+    push({ kind: 'system', text: text.slice(0, 160), hidden: hidden || undefined })
+    // o número da Defesa fica só com o Mestre
+    if (vs.def !== undefined) push({ kind: 'system', text: `${r.total} contra Defesa ${vs.def} de ${vs.name}.`.slice(0, 120), to: GM, authorId: GM, author: 'Mesa', hidden: hidden || undefined })
+    if (hit === false) return
+  }
   if (!a.damage.trim()) return
   const mult = Math.max(2, Math.round(a.mult) || 2)
   try {

@@ -19,6 +19,7 @@ export type Session = {
   viewAs?: Id // Mestre vendo como um jogador ('*': todos; 'tok:<id>': pelos olhos de um token)
   levelUpFor?: Id // ficha com a janela de subida de nível aberta
   undos?: number // quantas ações do Mestre dá para desfazer
+  aim?: { charId: Id; attackId: Id } // escolhendo no mapa o alvo deste ataque
 }
 
 const savedVolume = () => {

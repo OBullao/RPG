@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { reachOf } from '../core/aim'
 import { intent } from '../core/net'
 import { canMove } from '../core/reducer'
 import { CONDITIONS, SKILLS, attackBonus, pmLimit, sign, skillBonus, skillUsable } from '../core/rules'
-import { setSession, useSession } from '../core/store'
+import { getSession, setSession, useSession } from '../core/store'
+import { editCampaign } from './useMap'
 import type { Character, Spell } from '../core/types'
 
 type Tab = 'ataques' | 'magias' | 'poderes' | 'testes'
@@ -23,6 +25,41 @@ const ICON: Record<string, ReactNode> = {
   magia: <path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8zM18.5 3.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5L16.5 5.5l1.5-.5z" />,
   poder: <path d="M12 3l7 9-7 9-7-9zM12 7v10M8.5 12h7" />,
   teste: <path d="M12 3l8 4.6v8.8L12 21l-8-4.6V7.6zM12 3v6M4 7.6 12 9l8-1.4M12 9l-5 7.4h10z" />,
+}
+
+/** Atacar: com o personagem no mapa, primeiro escolhe o alvo (mostra alcance e cobertura); sem token, rola direto. */
+export function startAttack(charId: string, attackId: string) {
+  const onMap = Object.values(editCampaign(getSession()).tokens).some((t) => t.characterId === charId)
+  if (onMap) setSession({ aim: { charId, attackId } })
+  else intent({ type: 'attack', charId, attackId })
+}
+
+/** Aviso enquanto escolhe o alvo: o que fazer, alcance da arma, rolar sem alvo ou cancelar (Esc). */
+export function AimBanner() {
+  const aim = useSession((s) => s.aim)
+  const a = useSession((s) => (s.aim ? s.campaign?.characters[s.aim.charId]?.attacks.find((x) => x.id === s.aim!.attackId) : undefined))
+  useEffect(() => {
+    if (!aim) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSession({ aim: undefined })
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [aim])
+  if (!aim || !a) return null
+  const r = reachOf(a)
+  const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
+  const reach = r.m === undefined ? (r.ranged ? 'alcance não está na ficha' : '') : r.ranged ? `alcance ${fmt(r.m)} (até ${fmt(2 * r.m)} com −5)` : `alcance ${fmt(r.m)}`
+  return (
+    <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 w-[min(560px,calc(100%-24px))]">
+      <div className="frame lit flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-sm" role="status">
+        <span>
+          Clique no alvo de <strong>{a.name}</strong>
+          {reach && ` (${reach})`}. Passe o mouse num token para ver a distância e o que está no caminho.
+        </span>
+        <button className="btn min-h-7" onClick={() => (setSession({ aim: undefined }), intent({ type: 'attack', charId: aim.charId, attackId: aim.attackId }))}>Rolar sem alvo</button>
+        <button className="btn min-h-7" onClick={() => setSession({ aim: undefined })}>Cancelar (Esc)</button>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -70,7 +107,7 @@ export default function ActionBar() {
           name={a.name}
           badge={sign(attackBonus(ch, a))}
           title={`${a.name}: ataque ${sign(attackBonus(ch, a))}, dano ${a.damage || '—'}${a.type ? ` (${a.type})` : ''}`}
-          onClick={() => intent({ type: 'attack', charId: ch.id, attackId: a.id })}
+          onClick={() => startAttack(ch.id, a.id)}
         />,
       )
   if (tab === 'magias')

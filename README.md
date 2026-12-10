@@ -176,6 +176,16 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 - A mesa e a ficha não se redesenham inteiras a cada mudança do mapa; só a parte que mudou.
 - Medido localmente, de girar até o cone novo chegar: antes 110–160 ms, agora 45–75 ms.
 
+### Etapa 22: atacar escolhendo o alvo no mapa
+- Com o personagem no mapa, clicar num ataque (na barra de ações ou na ficha) pede o alvo: aparece o alcance em volta do token (e o dobro, para ataques à distância) e, ao passar o mouse num token, uma linha com a distância e o que está no caminho.
+- O alcance vem do campo "Alcance" do ataque na ficha: corpo a corpo (1,5 m), alongada (3 m), curto (9 m), médio (30 m), longo (90 m) ou um número em metros. Pontaria sem alcance escrito não confere a distância.
+- Regras do Tormenta20 conferidas pelo Mestre (que tem as paredes):
+  - Fora do alcance não ataca; à distância, até o dobro do alcance com −5.
+  - Obstáculo ou criatura na linha entre os cantos dos quadrados: cobertura, +5 na Defesa do alvo. Parede no caminho inteiro (cobertura total): não ataca.
+  - Atirar em alvo que está em corpo a corpo com alguém do outro lado (incluindo quem atira): −5.
+- O teste vai contra a Defesa da ficha do alvo ou da ficha de ameaça: o log diz "Acertou" ou "Errou" e só rola o dano se acertar (crítico também só se acertar). O número da Defesa aparece só para o Mestre. Alvo sem Defesa: o Mestre decide.
+- "Rolar sem alvo" e Esc continuam valendo.
+
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

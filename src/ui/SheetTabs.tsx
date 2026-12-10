@@ -1,4 +1,5 @@
 // Abas da ficha: combate (ataques e poderes), magias por círculo, mochila e notas.
+import { startAttack } from './ActionBar'
 import { useState } from 'react'
 import { intent } from '../core/net'
 import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, pmLimit, sign, sizeRule, spellCost, spellDC, uid } from '../core/rules'
@@ -48,7 +49,7 @@ export function CombatTab({ ch, can, patch }: TabProps) {
         <div className="flex flex-col gap-2 mt-2">
           {ch.attacks.length === 0 && <Empty>Nenhum ataque ainda.</Empty>}
           {ch.attacks.map((a) => (
-            <AttackRow key={a.id} a={a} bonus={attackBonus(ch, a)} editable={can('attacks')} onChange={(p) => atk.set(a.id, p)} onRemove={() => atk.remove(a.id, a.name)} onRoll={() => intent({ type: 'attack', charId: ch.id, attackId: a.id })} />
+            <AttackRow key={a.id} a={a} bonus={attackBonus(ch, a)} editable={can('attacks')} onChange={(p) => atk.set(a.id, p)} onRemove={() => atk.remove(a.id, a.name)} onRoll={() => startAttack(ch.id, a.id)} />
           ))}
         </div>
       </section>

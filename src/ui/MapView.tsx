@@ -2,14 +2,15 @@ import Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text, Wedge } from 'react-konva'
 import { hexCenter, markerText, metersText, pathCells, snapMarker } from '../core/grid'
-import { dispatch, sendEvent } from '../core/net'
+import { aimAt, aimLabel, aimProblem, reachOf } from '../core/aim'
+import { dispatch, intent, sendEvent } from '../core/net'
 import { ALL, GM, TOKEN_VIEW, VIEWER, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, toast, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, Token } from '../core/types'
 import { useImage } from './ui'
 import { useMapCampaign } from './useMap'
-import { DEFAULT_FACING, exploreCell, sightOf, torchOf } from '../core/vision'
+import { DEFAULT_FACING, blockers, exploreCell, sightOf, torchOf } from '../core/vision'
 
 Konva.dragButtons = [0, 1] // botão do meio também arrasta o mapa
 
@@ -62,6 +63,7 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const me = useSession((s) => s.me)
   const viewAs = useSession((s) => s.viewAs)
   const assets = useSession((s) => s.assets)
+  const aim = useSession((s) => s.aim)
   const realGm = me === GM
   const readOnly = realGm && !!viewAs // Mestre na visão de um jogador: só olha
   const isGm = realGm && !viewAs
@@ -435,9 +437,23 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
   const sel = selected ? c.tokens[selected] : undefined
   const handle = sel && vision && !readOnly && tool === 'select' && canRotate(c, who, sel) ? sel : undefined
   const hovered = hover ? c.tokens[hover] : undefined
+  // mira de ataque: alcance em volta do atacante e linha até o token sob o mouse (paredes, só o Mestre confere)
+  const aimAttack = aim ? c.characters[aim.charId]?.attacks.find((x) => x.id === aim.attackId) : undefined
+  const aimFrom = aimAttack ? tokens.find((t) => t.characterId === aim!.charId) : undefined
+  const aimFromPos = aimFrom && { ...aimFrom, ...posOf(aimFrom) }
+  const aimOf = (to: Token) => aimAt({ grid: g, walls: blockers(c), tokens: tokens.filter((t) => t.layer !== 'gm'), characters: c.characters }, aimAttack!, aimFromPos!, to)
+  const aimTo = aimFromPos && hovered && hovered.id !== aimFromPos.id ? hovered : undefined
+  const aimNow = aimTo && aimOf(aimTo)
+  const aimReach = aimAttack && reachOf(aimAttack)
+  const fire = (t: Token) => {
+    const problem = aimProblem(aimOf(t), t.name, aimAttack!.name)
+    if (problem) return toast(problem)
+    setSession({ aim: undefined })
+    intent({ type: 'attack', charId: aim!.charId, attackId: aim!.attackId, targetId: t.id })
+  }
 
   return (
-    <div ref={wrap} className="absolute inset-0 overflow-hidden bg-abismo" style={{ cursor, touchAction: 'none' }}>
+    <div ref={wrap} className="absolute inset-0 overflow-hidden bg-abismo" style={{ cursor: aimFrom ? 'crosshair' : cursor, touchAction: 'none' }}>
       {size.w > 0 && (
         <Stage
           ref={stage}
@@ -566,8 +582,9 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
                   onHover={(on) => setHover(on ? t.id : null)}
                   selected={t.id === selected || inGroup(t.id)}
                   active={t.id === activeTokenId}
-                  draggable={movable}
+                  draggable={movable && !aimFrom}
                   onDown={(e) => {
+                    if (aimFrom) return void (t.id !== aimFrom.id && fire(t))
                     if (tool !== 'select') return
                     if (isGm && !readOnly && 'shiftKey' in e.evt && e.evt.shiftKey) {
                       // Shift + clique: entra ou sai do grupo (o selecionado entra junto)
@@ -731,6 +748,29 @@ export default function MapView({ tool, fog, mark, wall, gmLayer, selected, onSe
               <RulerShape key={by} points={r.points} color="#9aa3ae" label={`${r.name}: ${metersText(pathCells(g, r.points), g)}`} scale={view.scale} />
             ))}
             {ruler && <RulerShape points={ruler.points} color={LAMP} label={metersText(pathCells(g, ruler.points), g)} scale={view.scale} />}
+            {aimFromPos && aimReach?.m !== undefined &&
+              (aimReach.ranged ? [2, 1] : [1]).map((k) => (
+                <Circle
+                  key={'alcance' + k}
+                  x={aimFromPos.x}
+                  y={aimFromPos.y}
+                  radius={((k * aimReach.m!) / g.meters) * g.size + (aimFromPos.size * g.size) / 2}
+                  stroke={LAMP}
+                  strokeWidth={2}
+                  opacity={k === 1 ? 0.9 : 0.45}
+                  dash={[8, 6]}
+                  strokeScaleEnabled={false}
+                  fill={k === 1 ? 'rgba(229,169,76,0.07)' : undefined}
+                />
+              ))}
+            {aimFromPos && aimTo && aimNow && (
+              <RulerShape
+                points={[aimFromPos.x, aimFromPos.y, aimTo.x, aimTo.y]}
+                color={aimNow.total || aimNow.out ? '#d0584f' : aimNow.cover || aimNow.far || aimNow.engaged ? LAMP : '#7fb4a4'}
+                label={aimLabel(aimNow)}
+                scale={view.scale}
+              />
+            )}
             {pings.map((p) => (
               <Ping key={p.id} x={p.x} y={p.y} by={p.by} scale={view.scale} />
             ))}

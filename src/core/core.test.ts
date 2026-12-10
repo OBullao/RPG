@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFormula, roll } from './dice'
+import { aimAt, aimMods, aimProblem, reachOf } from './aim'
 import { applyPatches, diff } from './diff'
 import { GM, allowed, assetRefs, reduce, viewFor, viewForToken } from './reducer'
 import { newCampaign, newCharacter, newToken, skillBonus } from './rules'
@@ -797,5 +798,43 @@ describe('tamanho (Tabela 1-21)', () => {
     c = reduce(c, { type: 'char/patch', id: ch.id, patch: { size: 'Enorme' } })
     expect(c.tokens[t.id].size).toBe(3)
     expect(sizeRule(c.characters[ch.id])).toEqual({ squares: 3, stealth: -5, maneuver: 5 })
+  })
+})
+
+describe('mira de ataque', () => {
+  const g = { ...newCampaign('x').scene.grid, type: 'square' as const, size: 50, offsetX: 0, offsetY: 0, meters: 1.5 }
+  const tok = (id: string, cx: number, cy: number, extra = {}) => ({ ...newToken(id, cx * 50 + 25, cy * 50 + 25), id, ...extra })
+  const atk = (range: string, skill = 'Luta') => ({ id: 'a', name: 'Arma', skill, bonus: 0, damage: '1d6', crit: 20, mult: 2, type: '', range })
+  const hero = tok('h', 0, 0, { controlledBy: ['p1'] })
+  const at = (a: ReturnType<typeof atk>, to: ReturnType<typeof tok>, walls: number[][] = [], more: ReturnType<typeof tok>[] = []) =>
+    aimAt({ grid: g, walls, tokens: [hero, to, ...more], characters: {} }, a, hero, to)
+
+  it('lê o alcance escrito na ficha', () => {
+    expect(reachOf(atk('corpo a corpo'))).toEqual({ ranged: false, m: 1.5 })
+    expect(reachOf(atk('alongada'))).toEqual({ ranged: false, m: 3 })
+    expect(reachOf(atk('curto', 'Pontaria'))).toEqual({ ranged: true, m: 9 })
+    expect(reachOf(atk('Médio', 'Pontaria'))).toEqual({ ranged: true, m: 30 })
+    expect(reachOf(atk('12m', 'Pontaria'))).toEqual({ ranged: true, m: 12 })
+    expect(reachOf(atk('', 'Pontaria'))).toEqual({ ranged: true, m: undefined })
+  })
+  it('corpo a corpo só alcança o vizinho (diagonal também)', () => {
+    expect(at(atk('corpo a corpo'), tok('o', 1, 1)).out).toBe(false)
+    const far = at(atk('corpo a corpo'), tok('o', 2, 0))
+    expect(far.out).toBe(true)
+    expect(aimProblem(far, 'Orc', 'Espada')).toContain('3 m')
+  })
+  it('à distância: até o dobro com −5, e −5 contra alvo em corpo a corpo', () => {
+    expect(aimMods(at(atk('curto', 'Pontaria'), tok('o', 10, 0)))).toMatchObject({ atk: -5 }) // 15 m
+    expect(at(atk('curto', 'Pontaria'), tok('o', 13, 0)).out).toBe(true) // 19,5 m
+    expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0), [], [tok('ally', 5, 0, { controlledBy: ['p2'] })]).engaged).toBe(true)
+    expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0)).engaged).toBe(false)
+  })
+  it('criatura no caminho dá cobertura; parede inteira impede', () => {
+    expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0), [], [tok('x', 2, 0)]).cover).toBe(true)
+    expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0), [], [tok('x', 2, 3)]).cover).toBe(false)
+    const wall = at(atk('curto', 'Pontaria'), tok('o', 4, 0), [[100, -500, 100, 500]])
+    expect(wall.total).toBe(true)
+    expect(aimProblem(wall, 'Orc', 'Arco')).toContain('parede')
+    expect(at(atk('curto', 'Pontaria'), tok('o', 4, 0), [[100, 10, 100, 500]]).cover).toBe(true) // meia parede
   })
 })
