@@ -5,6 +5,7 @@ import { CONDITIONS, sign, skillBonus, tokenBars, uid } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Token } from '../core/types'
 import { mapApi, viewCenter } from './MapView'
+import { torchOf } from '../core/vision'
 import { Field } from './ui'
 import { useEditCampaign } from './useMap'
 
@@ -165,7 +166,7 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
                   </button>
                   <button className="flex-1 min-w-0 text-left" onClick={(e) => pick(t, e)} title="Selecionar e centralizar no mapa (Shift + clique: junta vários)">
                     <span className={`block truncate text-sm font-bold ${down ? 'line-through text-seiva-claro' : ''}`}>{t.name}</span>
-                    <span className="block text-[11px] text-cinza">{hidden ? 'oculto dos jogadores' : 'na mesa'}{t.id === activeId ? ', no turno' : ''}</span>
+                    <span className="block text-[11px] text-cinza">{hidden ? 'oculto dos jogadores' : 'na mesa'}{torchOf(c, t) > 0 ? ', com tocha' : ''}{t.id === activeId ? ', no turno' : ''}</span>
                   </button>
                 </div>
                 {b.pvMax > 0 ? (

@@ -128,7 +128,8 @@ A campanha é salva sozinha no navegador do Mestre. De vez em quando, use **Conf
 ### Etapa 14: escuridão e tocha
 - **Iluminado ou Mapa escuro:** um botão na barra do mapa (☀ Iluminado / ☾ Mapa escuro) e um em cada mapa da biblioteca (Mapas). Escurecer liga o cone de visão daquele mapa.
 - **Escuridão de 80%:** no mapa escuro, quem não tem visão no escuro fica com 20% do alcance (18 m vira 3,6 m) e continua percebendo 0,5 quadrado em volta. Com visão no escuro = Sim, enxerga o alcance inteiro.
-- **Segurando tocha:** na aba Status da ficha (Sim/Não e o alcance da tocha em metros, padrão 9 m) e no painel do token. No escuro, a tocha brilha em volta do token, e ele enxerga até onde ela ilumina (3,6 m vira 9 m), parando nas paredes. O jogador pode acender e apagar a tocha mesmo com a ficha travada. Outros personagens que tiverem a área iluminada dentro do cone também a enxergam.
+- **Segurando tocha:** na aba Status da ficha (Sim/Não e o alcance da tocha em metros, padrão 9 m) e no painel do token. No escuro, a tocha brilha em volta do token, e ele enxerga até onde ela ilumina (3,6 m vira 9 m), parando nas paredes. O jogador pode acender e apagar a tocha mesmo com a ficha travada. A tocha só aumenta a visão de quem a segura.
+- **Pelos olhos de um token:** o aviso embaixo do mapa diz de onde vem a visão (qual ficha, visão no escuro, tocha) e quantos metros ele enxerga, com um atalho para abrir a ficha.
 
 ## Rodar no seu computador
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.

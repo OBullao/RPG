@@ -5,7 +5,7 @@ import { exportFile, lastExport } from '../core/persist'
 import { ALL, GM, TOKEN_VIEW, canEditMarker, canMove, canRotate } from '../core/reducer'
 import { MARKERS, newToken } from '../core/rules'
 import { getSession, setSession, toast, useSession } from '../core/store'
-import { DEFAULT_FACING } from '../core/vision'
+import { DEFAULT_FACING, torchOf, visionRange } from '../core/vision'
 import type { Campaign, Id, MarkerKind, MarkerShape } from '../core/types'
 import { AudioButton, AudioEngine } from './Audio'
 import CritBurst from './CritBurst'
@@ -352,12 +352,36 @@ function MapBanner() {
   if (!editing && !viewAs) return null
   const eyes = viewAs?.startsWith(TOKEN_VIEW) ? ec.tokens[viewAs.slice(TOKEN_VIEW.length)] : undefined
   const who = viewAs === ALL ? 'todos os jogadores juntos' : eyes ? `os olhos de ${eyes.name}` : playerLabel(c, viewAs ?? '')
+  // pelos olhos de um token: de onde vem a visão e quanto ele enxerga agora (para conferir de relance)
+  const eyesSheet = eyes?.characterId ? ec.characters[eyes.characterId] : undefined
+  const eyesInfo = eyes && (() => {
+    const sc = ec.scene
+    if (!sc.vision) return 'Cone de visão desligado neste mapa: ele vê tudo o que a névoa não cobre.'
+    const fmt = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
+    const dark = eyesSheet ? eyesSheet.darkvision : eyes.darkvision
+    const torch = torchOf(ec, eyes)
+    const why = !sc.dark ? 'Mapa iluminado' : dark ? 'Mapa escuro, com visão no escuro' : torch ? `Mapa escuro, segurando tocha de ${fmt(torch)}` : 'Mapa escuro, sem visão no escuro e sem tocha'
+    return `${why}: enxerga ${fmt(visionRange(ec, eyes))} no cone, mais 0,5 quadrado em volta.`
+  })()
   return (
     <div className="absolute bottom-14 lg:bottom-3 left-1/2 -translate-x-1/2 z-10 flex flex-col gap-2 items-center w-[min(560px,calc(100%-24px))] pointer-events-none">
       {viewAs && (
         <div className="frame lit flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-sm pointer-events-auto" role="status">
           <span>Você está vendo {eyes ? 'por' : 'como'} <strong>{who}</strong>{editing ? ` no mapa “${editing.name}”` : ''}.</span>
           <button className="btn min-h-7" onClick={() => setSession({ viewAs: undefined })}>Voltar à visão do Mestre</button>
+          {eyes && (
+            <span className="w-full text-center text-xs text-cinza">
+              {eyesInfo}{' '}
+              {eyesSheet ? (
+                <>
+                  Valores da ficha “{eyesSheet.name}”{eyesSheet.npc ? ' (NPC)' : ''}.{' '}
+                  <button className="underline text-lamparina" onClick={() => setSession({ charId: eyesSheet.id })}>Abrir essa ficha</button>
+                </>
+              ) : (
+                'Token sem ficha ligada: valem a visão no escuro e a tocha do painel do token.'
+              )}
+            </span>
+          )}
         </div>
       )}
       {editing && (

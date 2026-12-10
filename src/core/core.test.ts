@@ -569,7 +569,7 @@ describe('portas, tochas e tamanho do mapa', () => {
     expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
     expect(c.explored?.p1?.[`${Math.floor(orc.x / 35)},${Math.floor(orc.y / 35)}`]).toBe(1)
   })
-  it('mapa escuro: o que a tocha ilumina aparece até o alcance cheio, se estiver no cone', () => {
+  it('mapa escuro: a tocha de outro token não aumenta a visão de quem não segura tocha', () => {
     let c = newCampaign('x')
     c = reduce(c, { type: 'scene/patch', patch: { vision: true, dark: true } })
     const me = { ...newToken('Ayla', 105, 105), controlledBy: ['p1'], facing: 0, vision: { angle: 60, range: 15 } } // 15 m vira 5 m
@@ -578,9 +578,10 @@ describe('portas, tochas e tamanho do mapa', () => {
     for (const t of [me, orc, back]) c = reduce(c, { type: 'token/upsert', token: t })
     expect(viewFor(c, 'p1').tokens[orc.id]).toBeUndefined()
     c = reduce(c, { type: 'token/patch', id: orc.id, patch: { torch: true, torchRange: 3 } }) // o orc carrega uma tocha
+    expect(viewFor(c, 'p1').tokens[orc.id]).toBeUndefined() // ela continua com 3 m: a tocha é do orc
+    c = reduce(c, { type: 'token/patch', id: me.id, patch: { torch: true, torchRange: 12 } }) // ela acende a dela
     expect(viewFor(c, 'p1').tokens[orc.id]).toBeDefined()
-    c = reduce(c, { type: 'token/patch', id: back.id, patch: { torch: true, torchRange: 3 } })
-    expect(viewFor(c, 'p1').tokens[back.id]).toBeUndefined() // iluminado, mas fora do cone
+    expect(viewFor(c, 'p1').tokens[back.id]).toBeUndefined() // atrás dela: fora do cone
   })
   it('aumentar o mapa leva junto paredes, névoa e posições; tokens e marcadores mantêm o tamanho', () => {
     let c = newCampaign('x')

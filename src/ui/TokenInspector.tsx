@@ -103,7 +103,9 @@ export default function TokenInspector({ id, onClose }: { id: Id; onClose: () =>
           <select className="field" value={t.characterId ?? ''} onChange={(e) => patch({ characterId: e.target.value || undefined })}>
             <option value="">Nenhuma (PV/PM do token)</option>
             {Object.values(c.characters).map((x) => (
-              <option key={x.id} value={x.id}>{x.name}</option>
+              <option key={x.id} value={x.id}>
+                {x.name} {x.npc ? '(NPC)' : x.owner ? `(${c.players[x.owner]?.name ?? 'jogador'})` : '(livre)'}
+              </option>
             ))}
           </select>
         </label>
