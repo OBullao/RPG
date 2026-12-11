@@ -548,3 +548,100 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
     box-shadow: 0 0 0 1px #0b0a09, inset 0 1px 0 #ffffff12, inset 0 0 0 3px #0000004d, 0 6px 14px -8px #000;
   }
 }
+
+/* ===================== Vida e mana ===================== */
+@layer components {
+  /* faixa de ferro com o título entre duas runas gravadas */
+  .vitals-band {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 7px 12px;
+    font-size: 1.1rem; letter-spacing: .08em; color: #e9dcc0;
+    border: 1px solid #0b0a09;
+    background:
+      radial-gradient(circle, #7a6c56 0 1.5px, #0000 2px) 6px 50% / 8px 8px no-repeat,
+      radial-gradient(circle, #7a6c56 0 1.5px, #0000 2px) calc(100% - 6px) 50% / 8px 8px no-repeat,
+      var(--grain), linear-gradient(180deg, #2c2820, #1a1813 60%, #131110);
+    box-shadow: 0 0 0 1px #4a4235, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000080, 0 4px 10px -6px #000;
+  }
+  .vitals-rune { width: 34px; height: 10px; opacity: .8;
+    background:
+      linear-gradient(90deg, transparent, #8a6a3c) 0 50% / 14px 1px no-repeat,
+      linear-gradient(45deg, transparent 42%, #c9a45c 42% 58%, transparent 58%) 15px 0 / 10px 10px no-repeat,
+      linear-gradient(-45deg, transparent 42%, #c9a45c 42% 58%, transparent 58%) 15px 0 / 10px 10px no-repeat,
+      linear-gradient(90deg, #8a6a3c, transparent) 26px 50% / 8px 1px no-repeat; }
+  .vitals-rune:last-child { transform: scaleX(-1); }
+
+  /* laje de ardósia de cada recurso, com rebites */
+  .vital-card {
+    position: relative; padding: 10px 12px 12px; border: 1px solid #0b0a09;
+    background:
+      radial-gradient(circle, #6b604e 0 1.2px, #0000 1.8px) 5px 5px / 6px 6px no-repeat,
+      radial-gradient(circle, #6b604e 0 1.2px, #0000 1.8px) calc(100% - 5px) 5px / 6px 6px no-repeat,
+      radial-gradient(circle, #6b604e 0 1.2px, #0000 1.8px) 5px calc(100% - 5px) / 6px 6px no-repeat,
+      radial-gradient(circle, #6b604e 0 1.2px, #0000 1.8px) calc(100% - 5px) calc(100% - 5px) / 6px 6px no-repeat,
+      var(--grain), linear-gradient(180deg, #201d17, #13110e);
+    box-shadow: 0 0 0 1px #3d372d, inset 0 1px 0 #ffffff0d, inset 0 0 0 3px #00000040, 0 6px 14px -10px #000;
+  }
+  .vital-pv { --v1: #f08070; --v2: #a62c2b; --v3: #5c1514; --vg: #e0635a; }
+  .vital-pm { --v1: #8fe0cf; --v2: #2a8f84; --v3: #12403b; --vg: #4fc0ad; }
+  /* emblema em relevo: o coração e a chama de mana */
+  .vital-emblem { width: 34px; height: 34px; flex-shrink: 0; padding: 5px; fill: var(--vg); border: 1px solid #0b0a09;
+    background: radial-gradient(circle at 50% 35%, #2a251e, #0b0a09 75%);
+    box-shadow: 0 0 0 1px #5e5443, inset 0 0 8px #000; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--vg) 40%, transparent)); }
+  .vital-track { position: relative; height: 20px; margin-top: 3px; overflow: hidden; border: 1px solid #000;
+    background: linear-gradient(180deg, #0a0908, #1a1712); box-shadow: inset 0 2px 4px #000, 0 0 0 1px #3d372d; }
+  .vital-track::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #00000080 calc(10% - 1px) 10%); }
+  .vital-fill, .vital-temp { position: absolute; top: 0; bottom: 0; left: 0; transition: width .45s cubic-bezier(.2,.8,.2,1), left .45s cubic-bezier(.2,.8,.2,1); }
+  .vital-fill { background: linear-gradient(180deg, var(--v1) 0 2px, var(--v2) 2px 55%, var(--v3)); box-shadow: inset 0 0 8px #ffffff40, 1px 0 0 #000; }
+  .vital-temp { background: repeating-linear-gradient(135deg, #f6d48a88 0 4px, #f6d48a44 4px 8px); }
+  .vital-value { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fbf4e4; text-shadow: 0 1px 1px #000, 0 0 4px #000; }
+  .vital-track.is-low { animation: low-pulse 1.6s ease-in-out infinite; }
+  @keyframes low-pulse { 50% { box-shadow: inset 0 2px 4px #000, 0 0 0 1px #e0635a, 0 0 12px -2px #e0635a; } }
+
+  /* caixa de ferro com o número gravado */
+  .iron-box { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 3px; border: 1px solid #0b0a09;
+    background: #0e0d0b; box-shadow: 0 0 0 1px #3d372d, inset 0 2px 4px #000; }
+  .iron-box:focus-within { box-shadow: 0 0 0 1px var(--color-ocre), inset 0 2px 4px #000; }
+  .iron-box-label { font-size: 10.5px; line-height: 1.1; letter-spacing: .04em; color: var(--color-cinza); }
+  .iron-box-field { width: 100%; min-height: 26px; padding: 0; border: 0; background: transparent; font-size: 1.15rem; font-weight: 700; color: var(--color-osso); }
+  .iron-box-field:focus-visible { outline: none; }
+  .iron-box-field:disabled { color: #b8ad96; cursor: default; }
+
+  /* botões táteis de ajuste */
+  .tap-btn { min-height: 32px; font-size: 14px; font-weight: 700; color: var(--color-osso); border: 1px solid #0b0a09;
+    background: linear-gradient(180deg, #2e2a22, #1b1814); box-shadow: 0 0 0 1px #4a4235, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000080;
+    transition: transform .1s cubic-bezier(.2,.8,.2,1), box-shadow .15s, color .15s; }
+  .tap-btn:hover { transform: translateY(-1px); }
+  .tap-btn.is-minus:hover { color: #f2a094; box-shadow: 0 0 0 1px #8e2a26, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000080, 0 0 12px -4px #a62c2b; }
+  .tap-btn.is-plus:hover { color: #9fe6d6; box-shadow: 0 0 0 1px #2a8f84, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #00000080, 0 0 12px -4px #2a8f84; }
+  .tap-btn:active { transform: translateY(1px); box-shadow: 0 0 0 1px #4a4235, inset 0 2px 6px #000; transition-duration: .04s; }
+  @media (pointer: coarse) { .tap-btn { min-height: 44px; } }
+
+  /* Descansar: placa de ferro com losangos âmbar nas pontas */
+  .rest-btn { position: relative; min-height: 42px; padding: 0 34px; font-family: var(--font-gotica); font-size: 1.05rem; letter-spacing: .12em;
+    color: #f6d48a; border: 1px solid #0b0a09;
+    background: radial-gradient(ellipse at 50% 140%, #e5a94c40, transparent 70%), var(--grain), linear-gradient(180deg, #33291b, #1d1810);
+    box-shadow: 0 0 0 1px #8a6a3c, inset 0 1px 0 #f6d48a33, inset 0 -2px 0 #00000099, 0 0 18px -8px #e5a94c;
+    transition: transform .12s cubic-bezier(.2,.8,.2,1), box-shadow .2s, filter .15s; }
+  .rest-btn::before, .rest-btn::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+    background: #e5a94c; transform: rotate(45deg); box-shadow: 0 0 6px #e5a94c; }
+  .rest-btn::before { left: 12px; }
+  .rest-btn::after { right: 12px; }
+  .rest-btn:hover { transform: translateY(-1px); filter: brightness(1.1); box-shadow: 0 0 0 1px #c9a45c, inset 0 1px 0 #f6d48a55, inset 0 -2px 0 #00000099, 0 0 24px -6px #e5a94c; }
+  .rest-btn:active { transform: translateY(1px); box-shadow: 0 0 0 1px #8a6a3c, inset 0 3px 8px #000; transition-duration: .04s; }
+  .btn[role="radio"][aria-checked="true"] { color: #f6c879; border-color: var(--color-ocre);
+    background: radial-gradient(ellipse at 50% 120%, #d9822b55, transparent 70%), linear-gradient(180deg, #33281a, #211a12);
+    box-shadow: inset 0 1px 0 #f6c87933, inset 0 -2px 0 var(--color-ocre), 0 0 18px -6px #d9822bcc; }
+
+  /* progressão da classe: pergaminho escuro com borda gravada */
+  .class-card { padding: 10px 12px 12px; border: 1px solid #6b5a3e;
+    background: radial-gradient(ellipse at 0% 0%, #e5a94c14, transparent 55%), var(--grain), linear-gradient(180deg, #1f1b14, #120f0c);
+    box-shadow: 0 0 0 1px #0b0a09, inset 0 1px 0 #ffffff0f, inset 0 0 0 3px #00000040; }
+  .class-gain { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 12px; margin-top: 6px; font-size: 13px; }
+  .class-gain dt { color: var(--color-cinza); }
+  .class-gain dd { margin: 0; }
+  .class-table summary { color: var(--color-cinza); }
+  .class-table summary:hover { color: #f6c879; }
+  .class-row-now { background: #e5a94c26; color: #f6d48a; font-weight: 700; }
+}

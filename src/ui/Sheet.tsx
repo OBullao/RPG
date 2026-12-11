@@ -244,38 +244,57 @@ export type TabProps = {
   rollTest: (label: string, bonus: number, init?: boolean) => void
 }
 
-function Resource({ label, cur, max, temp, keys, can, patch, auto }: TabProps & { label: string; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character]; auto: boolean }) {
+const VITAL_ICON = {
+  pv: <path d="M12 20.5s-7.5-4.6-7.5-10.1A4.1 4.1 0 0 1 12 7.9a4.1 4.1 0 0 1 7.5 2.5c0 5.5-7.5 10.1-7.5 10.1z" />,
+  pm: <path d="M12 2.5c3.3 4 5.8 6.9 5.8 10.6A5.8 5.8 0 0 1 12 19a5.8 5.8 0 0 1-5.8-5.9c0-2.4 1.2-4.1 2.6-5.6.3 2 1.3 3.2 2.6 3.6-.6-2.9.4-5.6.6-8.6z" />,
+}
+
+/** PV ou PM: barra segmentada com o valor dentro, três caixas de ferro e os botões de ajuste rápido. */
+function Resource({ label, tone, cur, max, temp, keys, can, patch, auto }: TabProps & { label: string; tone: 'pv' | 'pm'; cur: number; max: number; temp: number; keys: [keyof Character, keyof Character, keyof Character]; auto: boolean }) {
+  const pct = (n: number) => (max > 0 ? Math.max(0, Math.min(100, (n / max) * 100)) : 0)
+  const low = tone === 'pv' && max > 0 && cur / max <= 0.25
   return (
-    <div>
-      <div className="flex items-baseline justify-between">
-        <span className="gotica text-lg">{label}</span>
-        {temp > 0 && <span className="text-sm text-tinta-clara num">+{temp} temporários</span>}
+    <section className={`vital-card vital-${tone}`} aria-label={label}>
+      <div className="flex items-center gap-2.5">
+        <svg viewBox="0 0 24 24" className="vital-emblem" aria-hidden="true">{VITAL_ICON[tone]}</svg>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline justify-between">
+            <span className="gotica text-base leading-tight">{label}</span>
+            {temp > 0 && <span className="text-xs text-lamparina num">+{temp} temp.</span>}
+          </div>
+          <div className={`vital-track ${low ? 'is-low' : ''}`} aria-hidden="true">
+            <i className="vital-fill" style={{ width: `${pct(cur)}%` }} />
+            {temp > 0 && <i className="vital-temp" style={{ left: `${pct(cur)}%`, width: `${Math.min(100 - pct(cur), pct(temp))}%` }} />}
+            <span className="vital-value num">{cur} / {max}</span>
+          </div>
+        </div>
       </div>
-      <div className="grid grid-cols-3 gap-2 mt-1">
+      <div className="grid grid-cols-3 gap-2 mt-2.5">
         {(['Atuais', 'Máximos', 'Temporários'] as const).map((l, i) => (
-          <label key={l}>
-            <span className="label">{l}</span>
+          <label key={l} className="iron-box">
+            <span className="iron-box-label">{l}</span>
             <Field
               numeric
               value={[cur, max, temp][i]}
               onCommit={(v) => patch({ [keys[i]]: Math.round(v) })}
               disabled={!can(keys[i]) || (i === 1 && auto)}
               title={i === 1 && auto ? 'Calculado pela classe, nível e Constituição' : undefined}
-              className="paper-field num text-lg font-bold"
+              className="iron-box-field num"
+              aria-label={`${label}: ${l.toLowerCase()}`}
             />
           </label>
         ))}
       </div>
       {can(keys[0]) && (
-        <div className="flex gap-1 mt-1">
+        <div className="grid grid-cols-4 gap-1.5 mt-2">
           {[-5, -1, 1, 5].map((d) => (
-            <button key={d} className="btn min-h-7 px-2 text-sm num flex-1" onClick={() => patch({ [keys[0]]: Math.min(max, cur + d) })}>
-              {sign(d)}
+            <button key={d} className={`tap-btn num ${d < 0 ? 'is-minus' : 'is-plus'}`} onClick={() => patch({ [keys[0]]: Math.max(-99, Math.min(max, cur + d)) })} aria-label={`${d > 0 ? 'Somar' : 'Tirar'} ${Math.abs(d)} ${tone.toUpperCase()}`}>
+              {d > 0 ? `+${d}` : `−${-d}`}
             </button>
           ))}
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -458,7 +477,7 @@ function ClassTable({ cls, level }: { cls: string; level: number }) {
   const rows = CLASS_TABLE[cls]
   const next = rows[level] // índice = próximo nível
   return (
-    <details className="mt-1">
+    <details className="class-table mt-2 text-xs text-tinta-clara">
       <summary className="cursor-pointer">
         Tabela do {cls}
         {next && (
@@ -467,9 +486,9 @@ function ClassTable({ cls, level }: { cls: string; level: number }) {
           </span>
         )}
       </summary>
-      <ol className="mt-1 border border-tinta/30">
+      <ol className="mt-1.5 border border-[#3d372d] bg-[#0e0d0b] text-xs">
         {rows.map((r, i) => (
-          <li key={i} className={`flex gap-2 px-2 py-0.5 ${i + 1 === level ? 'bg-ocre/25 font-bold text-tinta' : i % 2 ? 'bg-tinta/5' : ''}`}>
+          <li key={i} className={`flex gap-2 px-2 py-0.5 ${i + 1 === level ? 'class-row-now' : i % 2 ? 'bg-[#ffffff06]' : ''}`}>
             <span className="num w-8 shrink-0">{i + 1}º</span>
             <span>{r}</span>
           </li>
@@ -486,17 +505,19 @@ function RestBox({ ch }: { ch: Character }) {
   const [care, setCare] = useState(false)
   if (!open)
     return (
-      <button className="btn self-start" onClick={() => setOpen(true)} title="Uma noite de sono (8 horas): recupera PV e PM pelo nível e pela qualidade do descanso">
-        Descansar
-      </button>
+      <div className="flex justify-center py-1">
+        <button className="rest-btn" onClick={() => setOpen(true)} title="Uma noite de sono (8 horas): recupera PV e PM pelo nível e pela qualidade do descanso">
+          Descansar
+        </button>
+      </div>
     )
   const g = restGains(ch.level, kind, care)
   return (
-    <div className="border border-tinta/40 p-2 flex flex-col gap-2 text-sm">
+    <div className="vital-card flex flex-col gap-2 text-sm">
       <span className="gotica text-lg">Noite de descanso</span>
       <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Qualidade do descanso">
         {(Object.keys(REST) as RestKind[]).map((k) => (
-          <button key={k} role="radio" aria-checked={kind === k} className={`btn min-h-8 px-1 ${kind === k ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`} onClick={() => setKind(k)}>
+          <button key={k} role="radio" aria-checked={kind === k} className="btn min-h-8 px-1" onClick={() => setKind(k)}>
             {REST[k]}
           </button>
         ))}
@@ -569,27 +590,37 @@ function StatusTab(props: TabProps) {
       <VisionBlock {...props} />
 
       <div className="flex flex-col gap-3">
-        <h3 className="ornament">Vida e mana</h3>
-        <Resource {...props} auto={!!klass} label="Pontos de vida" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
-        <Resource {...props} auto={!!klass} label="Pontos de mana" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
+        <h3 className="vitals-band">
+          <span className="vitals-rune" aria-hidden="true" />
+          Vida e mana
+          <span className="vitals-rune" aria-hidden="true" />
+        </h3>
+        <Resource {...props} auto={!!klass} tone="pv" label="Pontos de vida" cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} keys={['pv', 'pvMax', 'pvTemp']} />
+        <Resource {...props} auto={!!klass} tone="pm" label="Pontos de mana" cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} keys={['pm', 'pmMax', 'pmTemp']} />
         {can('pv') && <RestBox ch={ch} />}
         {klass && (
-          <div className="text-xs text-tinta-clara">
-            <p>
-              Pela classe ({ch.className}): {klass.pv1} PV + Con no 1º nível, +{klass.pv} PV + Con por nível; {klass.pm} PM por nível.
-            </p>
+          <section className="class-card" aria-label={`Progressão do ${ch.className}`}>
+            <h4 className="gotica text-base text-osso">Progressão do {ch.className}</h4>
+            <dl className="class-gain num">
+              <dt>1º nível</dt>
+              <dd className="text-[#e89a8e]">{klass.pv1} PV + Con</dd>
+              <dd className="text-[#7fd0c0]">{klass.pm} PM</dd>
+              <dt>Cada nível</dt>
+              <dd className="text-[#e89a8e]">+{klass.pv} PV + Con</dd>
+              <dd className="text-[#7fd0c0]">+{klass.pm} PM</dd>
+            </dl>
             {CLASS_TABLE[ch.className!] && <ClassTable cls={ch.className!} level={ch.level} />}
-            <div className="grid grid-cols-2 gap-3 mt-1">
-              <label>
-                <span className="label">PV extras (raça, poderes)</span>
-                <Field numeric value={ch.pvBonus ?? 0} onCommit={(v) => patch({ pvBonus: Math.round(v) })} disabled={!can('pvBonus')} className="paper-field num" />
+            <div className="grid grid-cols-2 gap-2 mt-2.5">
+              <label className="iron-box">
+                <span className="iron-box-label">PV extras (raça, poderes)</span>
+                <Field numeric value={ch.pvBonus ?? 0} onCommit={(v) => patch({ pvBonus: Math.round(v) })} disabled={!can('pvBonus')} className="iron-box-field num" />
               </label>
-              <label>
-                <span className="label">PM extras</span>
-                <Field numeric value={ch.pmBonus ?? 0} onCommit={(v) => patch({ pmBonus: Math.round(v) })} disabled={!can('pmBonus')} className="paper-field num" />
+              <label className="iron-box">
+                <span className="iron-box-label">PM extras</span>
+                <Field numeric value={ch.pmBonus ?? 0} onCommit={(v) => patch({ pmBonus: Math.round(v) })} disabled={!can('pmBonus')} className="iron-box-field num" />
               </label>
             </div>
-          </div>
+          </section>
         )}
       </div>
 
