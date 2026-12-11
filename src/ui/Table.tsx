@@ -169,11 +169,11 @@ export default function Table() {
           <AimBanner />
 
           <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap items-start gap-2 pointer-events-none">
-            <div className="frame flex flex-wrap gap-1 p-1.5 pointer-events-auto max-w-full" role="toolbar" aria-label="Ferramentas do mapa">
+            <div className="forge flex flex-wrap gap-1 p-1.5 pointer-events-auto max-w-full" role="toolbar" aria-label="Ferramentas do mapa">
               {tools.map(([t, label, key]) => (
                 <button
                   key={t}
-                  className="btn"
+                  className="btn talisman"
                   aria-pressed={t === 'fog' ? sceneTool : tool === t}
                   onClick={() => setTool(t === 'fog' ? lastScene.current : t)}
                   title={t === 'fog' ? 'Névoa, paredes e portas, terreno e regras de cobertura e flanquear (N)' : `${label} (${key})`}
@@ -212,7 +212,7 @@ export default function Table() {
               )}
             </div>
             {tool === 'ruler' && (
-              <div className="frame flex items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm">
+              <div className="forge flex items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm">
                 <span className="text-cinza max-sm:hidden">Arraste para medir em linha reta, ou clique ponto a ponto e dê dois cliques para terminar.</span>
                 <label className="flex items-center gap-1.5 whitespace-nowrap">
                   <input type="checkbox" checked={shareRuler} onChange={(e) => setShareRuler(e.target.checked)} /> Mostrar à mesa
@@ -227,7 +227,7 @@ export default function Table() {
               </SceneBar>
             )}
             {tool === 'calib' && isGm && (
-              <div className="frame flex flex-wrap items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm max-w-full">
+              <div className="forge flex flex-wrap items-center gap-3 px-3 py-1.5 pointer-events-auto text-sm max-w-full">
                 <span>
                   Arraste de um canto ao canto oposto de <strong>um</strong> quadradinho desenhado no mapa. Aproxime antes (+) para acertar melhor.
                 </span>
@@ -357,7 +357,7 @@ const SHAPES: [MarkerShape, string][] = [
 
 function MarkBar({ mark, setMark, isGm, gmLayer }: { mark: MarkSettings; setMark: (m: MarkSettings) => void; isGm: boolean; gmLayer: boolean }) {
   return (
-    <div className="frame flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm max-w-full">
+    <div className="forge flex flex-wrap items-center gap-1 p-1.5 pointer-events-auto text-sm max-w-full">
       {(Object.entries(MARKERS) as [MarkerKind, (typeof MARKERS)[MarkerKind]][]).map(([k, d]) => (
         <button key={k} className="btn px-2" aria-pressed={mark.kind === k} onClick={() => setMark({ ...mark, kind: k })}>
           <span className="inline-block w-3 h-3 border border-ferro-claro" style={{ background: d.color }} aria-hidden="true" />

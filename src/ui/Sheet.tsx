@@ -10,6 +10,7 @@ import { Field, Sigil, TextArea } from './ui'
 import { editCampaign } from './useMap'
 import { DARK_LEFT, DEFAULT_TORCH, DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
+import { ornament, themeOf, type Ornament } from './ornaments'
 
 export default memo(function Sheet() {
   const characters = useSession((s) => s.campaign!.characters)
@@ -130,10 +131,14 @@ function CharacterSheet({ ch }: { ch: Character }) {
     dispatch({ type: 'token/upsert', token: { ...newToken(ch.name, Math.round(x), Math.round(y), ch.portrait), characterId: ch.id, showBars: !ch.npc, size: sizeRule(ch).squares } })
   }
 
+  const theme = themeOf(ch.className)
+  const orn = ornament(theme)
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="ornate flex-1 min-h-0 flex flex-col" data-theme={theme} style={{ '--band-bg': orn.band, '--orn-glow': orn.glow ?? 'none' } as React.CSSProperties}>
+      <Ornaments o={orn} />
       <div className="paper flex-1 min-h-0 overflow-y-auto">
-        <div className="sheet-hero px-4 pt-4 pb-3 flex gap-4 items-center">
+        <div className="sheet-hero px-5 pt-5 pb-3 flex gap-4 items-center">
           <button className="portrait-frame shrink-0" onClick={changePortrait} disabled={!can('portrait')} aria-label="Trocar retrato" title={can('portrait') ? 'Trocar retrato' : undefined}>
             <span className="portrait-face">
               {portrait ? <img src={portrait} alt="" className="w-full h-full object-cover" /> : <span className="gotica text-4xl text-tinta/60">{ch.name[0]}</span>}
@@ -146,7 +151,10 @@ function CharacterSheet({ ch }: { ch: Character }) {
               <label className="flex items-center gap-1 text-tinta">
                 Nível <Field numeric value={ch.level} onCommit={(v) => patch({ level: Math.max(1, Math.min(20, Math.round(v))) })} disabled={!can('level')} className="paper-field num w-9 text-center min-h-6" />
               </label>
-              <span className="gotica text-base text-tinta">{ch.className || 'sem classe'}</span>
+              <span className="flex items-center gap-1.5 gotica text-base text-tinta">
+                {orn.emblem && <span className="emblem" style={{ backgroundImage: orn.emblem }} aria-hidden="true" />}
+                {ch.className || 'sem classe'}
+              </span>
               <span>metade do nível {sign(halfLevel(ch))}</span>
             </div>
             <div className="flex flex-wrap gap-x-3 text-xs text-tinta-clara mt-0.5">
@@ -890,3 +898,21 @@ function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
   )
 }
 
+
+/** Moldura de pixel art da classe: quatro cantos espelhados e as quatro faixas entre eles. Não pega clique. */
+function Ornaments({ o }: { o: Ornament }) {
+  const off = `calc(var(--px) * ${-(14 % o.edgeW)})` // a faixa continua o desenho do canto
+  const h = { backgroundImage: o.edgeH, backgroundSize: `calc(var(--px) * ${o.edgeW}) var(--band)`, backgroundPositionX: off }
+  const v = { backgroundImage: o.edgeV, backgroundSize: `var(--band) calc(var(--px) * ${o.edgeW})`, backgroundPositionY: off }
+  return (
+    <>
+      <span className="orn orn-h orn-t" style={h} aria-hidden="true" />
+      <span className="orn orn-h orn-b" style={h} aria-hidden="true" />
+      <span className="orn orn-v orn-l" style={v} aria-hidden="true" />
+      <span className="orn orn-v orn-r" style={v} aria-hidden="true" />
+      {['tl', 'tr', 'bl', 'br'].map((p) => (
+        <span key={p} className={`orn orn-c orn-${p}`} style={{ backgroundImage: o.corner }} aria-hidden="true" />
+      ))}
+    </>
+  )
+}

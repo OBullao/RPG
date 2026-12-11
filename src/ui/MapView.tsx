@@ -814,13 +814,13 @@ export default function MapView({ tool, fog, mark, wall, terrain, gmLayer, selec
         </div>
       )}
       {/* aumentar e diminuir o mapa */}
-      <div className="frame absolute right-3 bottom-14 z-10 flex flex-col gap-1 p-1" role="group" aria-label="Tamanho do mapa na tela">
-        <button className="btn min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(1.25)} title="Aumentar (+)" aria-label="Aumentar o mapa">+</button>
-        <button className="btn min-h-7 w-10 px-0 text-[11px] num" onClick={() => setView((v) => ({ ...v, scale: 1, x: size.w / 2 - ((size.w / 2 - v.x) / v.scale), y: size.h / 2 - ((size.h / 2 - v.y) / v.scale) }))} title="Tamanho real (100%)" aria-label="Tamanho real">
+      <div className="forge absolute right-3 bottom-14 z-10 flex flex-col gap-1 p-1.5" role="group" aria-label="Tamanho do mapa na tela">
+        <button className="btn talisman min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(1.25)} title="Aumentar (+)" aria-label="Aumentar o mapa">+</button>
+        <button className="btn talisman min-h-7 w-10 px-0 text-[11px] num" onClick={() => setView((v) => ({ ...v, scale: 1, x: size.w / 2 - ((size.w / 2 - v.x) / v.scale), y: size.h / 2 - ((size.h / 2 - v.y) / v.scale) }))} title="Tamanho real (100%)" aria-label="Tamanho real">
           {Math.round(view.scale * 100)}%
         </button>
-        <button className="btn min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(0.8)} title="Diminuir (−)" aria-label="Diminuir o mapa">−</button>
-        <button className="btn min-h-8 w-10 px-0 text-xs" onClick={fit} title="Enquadrar o mapa inteiro (0)" aria-label="Enquadrar o mapa inteiro">⤢</button>
+        <button className="btn talisman min-h-8 w-10 px-0 text-lg" onClick={() => zoomBy(0.8)} title="Diminuir (−)" aria-label="Diminuir o mapa">−</button>
+        <button className="btn talisman min-h-8 w-10 px-0 text-xs" onClick={fit} title="Enquadrar o mapa inteiro (0)" aria-label="Enquadrar o mapa inteiro">⤢</button>
       </div>
       {/* escuridão nas bordas: a mesa é iluminada só pela lamparina */}
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 50%, transparent 52%, #000000b3 100%)' }} />

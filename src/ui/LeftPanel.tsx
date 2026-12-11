@@ -142,7 +142,7 @@ function Log() {
 function ChatItem({ e }: { e: LogEntry }) {
   const toName = useSession((s) => (e.to ? (e.to === GM ? 'Mestre' : s.campaign?.players[e.to]?.name ?? 'jogador') : ''))
   return (
-    <p className={`text-sm break-words ${e.to ? 'border-l-2 border-lodo pl-2' : ''}`}>
+    <p className={`text-sm break-words ${e.to ? 'secret-chat' : 'px-1'}`}>
       <span className={e.authorId === GM ? 'text-lamparina font-bold' : 'font-bold'}>{e.author}</span>
       {e.to && <span className="text-lodo-claro text-xs"> em segredo para {toName}</span>} <span className="text-osso/90">{e.text}</span>
     </p>
@@ -152,7 +152,7 @@ function ChatItem({ e }: { e: LogEntry }) {
 /** Poder usado ou magia lançada: uma linha, com o texto da ficha para abrir. */
 function SystemItem({ e }: { e: LogEntry }) {
   return (
-    <div className={`chronicle-note border-l-2 pl-2 ${e.hidden ? 'border-lodo' : e.text?.startsWith('Errou') ? 'border-seiva' : e.text?.startsWith('Acertou') ? 'border-ocre' : 'border-eter'}`}>
+    <div className={`chronicle-note sys-entry ${e.hidden ? 'is-veiled' : e.text?.startsWith('Errou') ? 'is-miss' : e.text?.startsWith('Acertou') ? 'is-hit' : ''}`}>
       {e.detail ? (
         <details>
           <summary className="cursor-pointer italic">
@@ -229,6 +229,34 @@ function Faces({ r, hide }: { r: Roll; hide: boolean }) {
   )
 }
 
+/** Dado poliédrico de osso gravado. Faces em 40 × 40. */
+const DIE: Record<number, { face: string; facets: string; y: number }> = {
+  4: { face: 'M20 3 L37 34 H3 Z', facets: 'M20 3 L20 24 M3 34 L20 24 L37 34', y: 29 },
+  6: { face: 'M5 5 H35 V35 H5 Z', facets: 'M5 5 L10 10 M35 5 L30 10 M5 35 L10 30 M35 35 L30 30 M10 10 H30 V30 H10 Z', y: 25 },
+  8: { face: 'M20 2 L37 20 L20 38 L3 20 Z', facets: 'M3 20 H37 M20 2 L12 20 L20 38 L28 20 Z', y: 25 },
+  10: { face: 'M20 2 L37 16 L20 38 L3 16 Z', facets: 'M3 16 L20 22 L37 16 M20 22 V38', y: 19 },
+  12: { face: 'M20 2 L37 14 L31 36 H9 L3 14 Z', facets: 'M20 8 L31 16 L27 30 H13 L9 16 Z M20 2 V8 M37 14 L31 16 M31 36 L27 30 M9 36 L13 30 M3 14 L9 16', y: 24 },
+  20: { face: 'M20 1 L37 10.5 V29.5 L20 39 L3 29.5 V10.5 Z', facets: 'M20 9 L31 28 H9 Z M20 1 V9 M3 10.5 L20 9 L37 10.5 M3 10.5 L9 28 M37 10.5 L31 28 M3 29.5 L9 28 M37 29.5 L31 28 M20 39 L9 28 M20 39 L31 28', y: 25 },
+  100: { face: 'M20 2 L37 16 L20 38 L3 16 Z', facets: 'M3 16 L20 22 L37 16 M20 22 V38', y: 19 },
+}
+
+function DieButton({ sides, onRoll, disabled }: { sides: number; onRoll: () => void; disabled: boolean }) {
+  const d = DIE[sides]
+  const small = sides >= 10
+  return (
+    <button className="die" onClick={onRoll} disabled={disabled} aria-label={`Rolar 1d${sides}`} title={sides === 100 ? 'd100 (d%)' : `d${sides}`}>
+      <svg viewBox="0 0 40 40" className="w-full h-full" aria-hidden="true">
+        <path d={d.face} className="die-face" />
+        <path d={d.facets} className="die-facets" />
+        <path d={d.face} className="die-edge" />
+        <text x="20" y={d.y} textAnchor="middle" className={`die-num ${small ? 'die-num-sm' : ''}`}>
+          {sides === 100 ? '%' : sides}
+        </text>
+      </svg>
+    </button>
+  )
+}
+
 function Roller() {
   const isGm = useSession((s) => s.me === GM)
   const allowHidden = useSession((s) => s.me === GM || !!s.campaign?.perms.hiddenRolls)
@@ -247,17 +275,15 @@ function Roller() {
     setText('')
   }
   return (
-    <div className="p-3 border-t border-ferro bg-pedra/80 shrink-0">
-      <div className="grid grid-cols-7 gap-1 mb-2">
+    <div className={`roller shrink-0 ${hidden && allowHidden ? 'roller-veiled' : ''}`}>
+      <div className="grid grid-cols-7 gap-1 mb-2.5">
         {[4, 6, 8, 10, 12, 20, 100].map((d) => (
-          <button key={d} className="btn px-0 min-h-8 text-sm num" onClick={() => rollF(`1d${d}`)}>
-            d{d}
-          </button>
+          <DieButton key={d} sides={d} onRoll={() => rollF(`1d${d}`)} disabled={false} />
         ))}
       </div>
-      <form className="flex gap-1" onSubmit={(e) => (e.preventDefault(), submit())}>
-        <input className="field" placeholder={to ? 'Mensagem secreta' : 'Mensagem ou fórmula (1d20+5)'} value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensagem ou fórmula de dados" />
-        <button className="btn">Enviar</button>
+      <form className="flex gap-1.5" onSubmit={(e) => (e.preventDefault(), submit())}>
+        <input className="field iron-field" placeholder={to ? 'Mensagem secreta' : 'Mensagem ou fórmula (1d20+5)'} value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensagem ou fórmula de dados" />
+        <button className="btn btn-lamp min-w-[4.5rem]">{!to && isFormula(text.trim()) ? 'Rolar' : 'Enviar'}</button>
       </form>
       {targets.length > 0 && (
         <label className="flex items-center gap-1.5 text-sm text-cinza mt-1.5">

@@ -87,7 +87,7 @@ export default function ActionBar() {
 
   if (!open)
     return (
-      <div className="ironbar border-t border-ferro px-3 py-1 shrink-0 flex items-center gap-2">
+      <div className="forge forge-dock px-3 py-1 shrink-0 flex items-center gap-2">
         <button className="btn min-h-7 text-sm" onClick={() => setOpen(true)} aria-expanded={false}>
           Ações de {ch.name}
         </button>
@@ -160,7 +160,7 @@ export default function ActionBar() {
   }
 
   return (
-    <section className="relative border-t border-ferro pillars shrink-0 flex items-stretch gap-3 px-3 py-2" aria-label={`Ações de ${ch.name}`}>
+    <section className="forge forge-dock relative shrink-0 flex items-stretch gap-3 px-3 py-2" aria-label={`Ações de ${ch.name}`}>
       {spell && <AprimPicker ch={ch} s={spell} onClose={() => setSpell(null)} />}
       <Portrait ch={ch} img={img} conditions={token?.conditions ?? []} onOpen={() => setSession({ charId: ch.id })} />
 
