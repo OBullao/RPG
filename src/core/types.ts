@@ -82,9 +82,13 @@ export type Attr = 'for' | 'des' | 'con' | 'int' | 'sab' | 'car'
 
 export type SkillState = { trained: boolean; other: number }
 
-export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string; itemId?: Id /* ataque da arma empunhada */ }
+/** Tipo de ação de Tormenta 20 que algo gasta no turno. */
+export type Exec = 'padrao' | 'movimento' | 'completa' | 'reacao' | 'livre'
+/** O que já foi gasto no turno (vazio = tudo aceso). conv: a padrão virou um segundo movimento. */
+export type TurnState = { std?: boolean; move?: number; react?: boolean; conv?: boolean }
+export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string; itemId?: Id /* ataque da arma empunhada */; exec?: Exec }
 /** group 'raca': habilidade de raça ou origem; sem group: habilidade de classe ou poder. */
-export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca'; tag?: string /* do livro: "Combate", "Concedido: Guerra"… */ }
+export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca'; tag?: string /* do livro: "Combate", "Concedido: Guerra"… */; exec?: Exec }
 /** Aprimoramento de magia: custo em PM a mais e o que faz (com as palavras do jogador). */
 export type Aprim = { id: Id; cost: number; text: string }
 export type Spell = { id: Id; name: string; circle: number; school: string; cost: number; exec: string; range: string; text: string; area?: string; duration?: string; resist?: string; trad?: string /* Arcana, Divina */; aprims?: Aprim[] }
@@ -148,6 +152,7 @@ export type Character = {
   shieldBonus?: number
   armorPenalty?: number // tirada das perícias marcadas (Acrobacia, Furtividade, Ladinagem)
   equip?: Partial<Record<EquipSlot, Id>> // item da mochila vestido em cada quadrado do corpo
+  turn?: TurnState // ações já gastas no turno de combate
   proficiencies?: string
   craftName?: string // Ofício (qual)
   spellAttr?: Attr // atributo-chave das magias (para a CD)

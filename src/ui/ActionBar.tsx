@@ -2,19 +2,21 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { reachOf } from '../core/aim'
 import { intent } from '../core/net'
 import { canMove } from '../core/reducer'
-import { CONDITIONS, SKILLS, attackBonus, pmLimit, sign, skillBonus, skillUsable } from '../core/rules'
+import { SKILLS, attackBonus, pmLimit, sign, skillBonus, skillUsable } from '../core/rules'
+import { EXEC, GENERAL, canSpend, execOf, inCombat, movesLeft, movesMax, type Exec } from '../core/actions'
+import { CondIcon } from './condIcons'
 import { getSession, setSession, useSession } from '../core/store'
 import { editCampaign } from './useMap'
 import type { Character, Spell } from '../core/types'
 
-type Tab = 'ataques' | 'magias' | 'poderes' | 'testes'
+type Tab = 'ataques' | 'magias' | 'poderes' | 'gerais' | 'testes'
 const TABS: [Tab, string][] = [
   ['ataques', 'Ataques'],
   ['magias', 'Magias'],
   ['poderes', 'Poderes'],
+  ['gerais', 'Gerais'],
   ['testes', 'Testes'],
 ]
-const COND = Object.fromEntries(CONDITIONS.map((k) => [k.name, k]))
 /** Testes que todo mundo usa em jogo; depois deles, as perícias treinadas. */
 const QUICK = ['Iniciativa', 'Percepção', 'Furtividade', 'Fortitude', 'Reflexos', 'Vontade']
 
@@ -25,7 +27,13 @@ const ICON: Record<string, ReactNode> = {
   magia: <path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8zM18.5 3.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5L16.5 5.5l1.5-.5z" />,
   poder: <path d="M12 3l7 9-7 9-7-9zM12 7v10M8.5 12h7" />,
   teste: <path d="M12 3l8 4.6v8.8L12 21l-8-4.6V7.6zM12 3v6M4 7.6 12 9l8-1.4M12 9l-5 7.4h10z" />,
+  bota: <path d="M8 3h5v9l6 3v4H5v-4l3-3zM5 17h14" />,
+  investida: <path d="M3 12h12M11 7l5 5-5 5M17 5l4 7-4 7" />,
+  mao: <path d="M8 21v-9M8 12V5a1.5 1.5 0 0 1 3 0v6M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V6a1.5 1.5 0 0 1 3 0v8c0 4-3 7-7 7H9l-4-5 1.5-1.5L8 16" />,
+  fala: <path d="M4 5h16v10H10l-5 4v-4H4z" />,
 }
+
+const GENERAL_ICON: Record<string, string> = { mover: 'bota', investida: 'investida', corrida: 'investida', levantar: 'bota', sacar: 'mao', mirar: 'arco', porta: 'mao', falar: 'fala', largar: 'mao' }
 
 /** Atacar: com o personagem no mapa, primeiro escolhe o alvo (mostra alcance e cobertura); sem token, rola direto. */
 export function startAttack(charId: string, attackId: string) {
@@ -81,6 +89,9 @@ export default function ActionBar() {
   const active = c.initiative.entries[c.initiative.turn]
   const myTurn = !!active?.tokenId && active.tokenId === token?.id
   const inCombat = c.initiative.entries.length > 0
+  // economia de ações: em combate, cada quadrinho gasta seu tipo de ação; sem ela, fica apagado
+  const fight = inCombat && inCombatFor(c, ch.id)
+  const able = (e: Exec) => !fight || canSpend(ch.turn, e)
   const img = ch.portrait ? portraits[ch.portrait] : undefined
   const test = (label: string, bonus: number, init = false) =>
     intent({ type: 'roll', formula: `1d20${sign(bonus)}`, label: `${ch.name}: ${label}`, init: init ? { name: ch.name, tokenId: token?.id } : undefined })
@@ -106,7 +117,9 @@ export default function ActionBar() {
           color="#e0635a"
           name={a.name}
           badge={sign(attackBonus(ch, a))}
+          exec={a.exec ?? 'padrao'}
           title={`${a.name}: ataque ${sign(attackBonus(ch, a))}, dano ${a.damage || '—'}${a.type ? ` (${a.type})` : ''}`}
+          disabled={!able(a.exec ?? 'padrao')}
           onClick={() => startAttack(ch.id, a.id)}
         />,
       )
@@ -120,8 +133,9 @@ export default function ActionBar() {
           name={s.name}
           badge={`${s.cost}`}
           badgeTeal
+          exec={execOf(s.exec)}
           title={`${s.name} (${s.circle}º círculo, ${s.cost} PM)${s.aprims?.length ? ': escolha aprimoramentos' : ''}`}
-          disabled={ch.pm + ch.pmTemp < s.cost}
+          disabled={ch.pm + ch.pmTemp < s.cost || !able(execOf(s.exec))}
           onClick={() => (s.aprims?.length ? setSpell(spell?.id === s.id ? null : s) : intent({ type: 'use', charId: ch.id, kind: 'spell', id: s.id }))}
         />,
       )
@@ -135,9 +149,24 @@ export default function ActionBar() {
           name={p.name}
           badge={p.cost ? `${p.cost}` : undefined}
           badgeTeal
+          exec={p.exec ?? 'padrao'}
           title={`${p.name}${p.cost ? ` (${p.cost} PM)` : ''}${p.tag ? ` · ${p.tag}` : ''}`}
-          disabled={p.cost > ch.pm + ch.pmTemp}
+          disabled={p.cost > ch.pm + ch.pmTemp || !able(p.exec ?? 'padrao')}
           onClick={() => intent({ type: 'use', charId: ch.id, kind: 'power', id: p.id })}
+        />,
+      )
+  if (tab === 'gerais')
+    for (const g of GENERAL)
+      tiles.push(
+        <Tile
+          key={g.id}
+          icon={GENERAL_ICON[g.id] ?? 'mao'}
+          color={g.exec === 'movimento' ? '#4a9b8e' : g.exec === 'completa' ? '#e0635a' : g.exec === 'livre' ? '#a89e8a' : '#e5a94c'}
+          name={g.name}
+          exec={g.exec}
+          title={g.name}
+          disabled={!able(g.exec)}
+          onClick={() => intent({ type: 'act', charId: ch.id, what: g.id })}
         />,
       )
   if (tab === 'testes') {
@@ -162,6 +191,7 @@ export default function ActionBar() {
   return (
     <section className="forge forge-dock relative shrink-0 flex items-stretch gap-3 px-3 py-2" aria-label={`Ações de ${ch.name}`}>
       {spell && <AprimPicker ch={ch} s={spell} onClose={() => setSpell(null)} />}
+      <TurnEconomy ch={ch} fight={fight} />
       <Portrait ch={ch} img={img} conditions={token?.conditions ?? []} onOpen={() => setSession({ charId: ch.id })} />
 
       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
@@ -189,12 +219,15 @@ const EMPTY: Record<Tab, string> = {
   ataques: 'Nenhum ataque na ficha ainda. Cadastre na aba Combate da ficha.',
   magias: 'Nenhuma magia na ficha. Escolha no campo "Magia do livro", na aba Magias.',
   poderes: 'Nenhum poder ou habilidade na ficha ainda.',
+  gerais: '',
   testes: '',
 }
 
-function Tile({ icon, color, name, badge, badgeTeal, title, disabled, onClick }: { icon: string; color: string; name: string; badge?: string; badgeTeal?: boolean; title: string; disabled?: boolean; onClick: () => void }) {
+function Tile({ icon, color, name, badge, badgeTeal, exec, title, disabled, onClick }: { icon: string; color: string; name: string; badge?: string; badgeTeal?: boolean; exec?: Exec; title: string; disabled?: boolean; onClick: () => void }) {
+  const full = exec ? `${title} · ação ${EXEC[exec].name.toLowerCase()}` : title
   return (
-    <button className="action-tile" onClick={onClick} disabled={disabled} title={title} aria-label={title}>
+    <button className="action-tile" onClick={onClick} disabled={disabled} title={full} aria-label={full}>
+      {exec && <span className={`exec-tag exec-${exec}`} aria-hidden="true">{EXEC[exec].short}</span>}
       <svg viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
         {ICON[icon]}
       </svg>
@@ -230,9 +263,9 @@ function Portrait({ ch, img, conditions, onOpen }: { ch: Character; img?: string
         <div className="h-1.5 bg-abismo" aria-hidden="true">
           <div className="h-full bg-eter" style={{ width: `${ch.pmMax > 0 ? Math.max(0, Math.min(100, (ch.pm / ch.pmMax) * 100)) : 0}%` }} />
         </div>
-        <div className="flex flex-wrap gap-0.5 min-h-4" title={conditions.join(', ')}>
+        <div className="flex flex-wrap gap-0.5 min-h-4">
           {conditions.slice(0, 6).map((n) => (
-            <span key={n} className="text-[10px] px-1 font-bold text-osso" style={{ background: COND[n]?.color ?? '#333' }}>{COND[n]?.short ?? n.slice(0, 2)}</span>
+            <CondIcon key={n} name={n} size={18} />
           ))}
         </div>
       </div>
@@ -285,6 +318,50 @@ function AprimPicker({ ch, s, onClose }: { ch: Character; s: Spell; onClose: () 
           Lançar
         </button>
       </div>
+    </div>
+  )
+}
+
+const inCombatFor = inCombat
+
+/**
+ * Ações do turno, acima da barra (como no BG3): padrão, movimento, reação e livres. Aceso = ainda tem;
+ * gasto = apaga. Dá para trocar a padrão por um segundo movimento e renovar o turno.
+ */
+function TurnEconomy({ ch, fight }: { ch: Character; fight: boolean }) {
+  const t = ch.turn ?? {}
+  const left = movesLeft(t)
+  const slot = (kind: string, on: boolean, label: string, sym: ReactNode, extra?: ReactNode) => (
+    <span className={`econ econ-${kind} ${on ? '' : 'is-spent'}`} title={`${label}: ${on ? 'disponível' : 'gasta neste turno'}`} role="img" aria-label={`${label} ${on ? 'disponível' : 'gasta'}`}>
+      <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">{sym}</svg>
+      {extra}
+    </span>
+  )
+  return (
+    <div className="econ-bar" role="group" aria-label={fight ? 'Ações do turno' : 'Ações do turno (fora de combate, sem limite)'}>
+      {slot('padrao', !t.std, 'Ação padrão', <path d="M5 19 19 5M15 5h4v4M7 13l4 4M4 20l3-1-2-2z" />)}
+      {slot(
+        'movimento',
+        left > 0,
+        movesMax(t) > 1 ? `Movimento (${left} de 2)` : 'Ação de movimento',
+        <path d="M8 3h5v9l6 3v4H5v-4l3-3zM5 17h14" />,
+        movesMax(t) > 1 && <span className="econ-pips" aria-hidden="true">{Array.from({ length: 2 }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}</span>,
+      )}
+      {slot('reacao', !t.react, 'Reação', <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM13 7l-3 5h4l-3 5" />)}
+      {slot('livre', true, 'Ações livres (sem limite)', <path d="M4 12c2-4 4-4 6 0s4 4 6 0 4-4 4-4" />)}
+      {fight ? (
+        <>
+          <span className="econ-sep" aria-hidden="true" />
+          <button className="econ-btn" disabled={!!t.std} onClick={() => intent({ type: 'act', charId: ch.id, what: 'converter' })} title="Trocar a ação padrão por um segundo movimento">
+            Padrão → movimento
+          </button>
+          <button className="econ-btn" onClick={() => intent({ type: 'act', charId: ch.id, what: 'resetar' })} title="Renovar todas as ações deste turno">
+            Resetar turno
+          </button>
+        </>
+      ) : (
+        <span className="text-[11px] text-cinza px-1">fora de combate</span>
+      )}
     </div>
   )
 }

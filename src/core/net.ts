@@ -1,6 +1,7 @@
 // Conexão ao vivo sem servidor próprio: o navegador do Mestre é a sala (PeerJS / WebRTC).
 // Jogadores mandam pedidos; o Mestre confere permissão, aplica e devolve a cada um só o que ele pode ver.
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
+import { EXEC, GENERAL, canSpend, convert, execOf, inCombat, spend, type Exec } from './actions'
 import { aimAt, aimMods, aimProblem } from './aim'
 import { roll } from './dice'
 import { applyPatches, diff, type Patch } from './diff'
@@ -27,6 +28,7 @@ export type Intent =
   | { type: 'threatAttack'; tokenId: Id; attackId: Id; hidden?: boolean }
   | { type: 'rest'; charId: Id; kind: RestKind; care?: boolean }
   | { type: 'endTurn' }
+  | { type: 'act'; charId: Id; what: string } // ação geral (investida, levantar…), 'converter' ou 'resetar'
   | { type: 'levelup'; charId: Id; abilities: Record<number, string> }
 
 type Msg =
@@ -266,11 +268,25 @@ function handleIntent(pid: Id, i: Intent) {
     if (pid !== GM || !t || !a) return
     return rollAttack(pid, `${t.name}: ${a.name}`, a.bonus, a, !!hidden, push)
   }
+  if (i.type === 'act') {
+    const ch = c.characters[i.charId]
+    if (!ch || (pid !== GM && ch.owner !== pid)) return
+    return doAct(pid, c, ch, String(i.what ?? ''), push)
+  }
   if (i.type === 'attack' || i.type === 'use') {
     const ch = c.characters[i.charId]
     if (!ch || (pid !== GM && ch.owner !== pid)) return
-    if (i.type === 'attack') return doAttack(pid, c, ch, i.attackId, !!hidden, push, i.targetId)
-    return doUse(pid, ch, i.kind, i.id, !!hidden, push, i.aprims)
+    // em combate, a ação gasta o tipo dela no turno; sem ela, o jogador não age (o Mestre sempre pode)
+    const x = i.type === 'attack' ? ch.attacks.find((a) => a.id === i.attackId) : i.kind === 'spell' ? ch.spells.find((s) => s.id === i.id) : ch.powers.find((p) => p.id === i.id)
+    const exec = execOf(x && 'exec' in x ? x.exec : undefined)
+    const fight = inCombat(c, ch.id)
+    if (fight && pid !== GM && !canSpend(ch.turn, exec)) return reply(pid, `${ch.name} já gastou a ação ${EXEC[exec].name.toLowerCase()} neste turno.`)
+    const last = c.log[c.log.length - 1]?.id
+    if (i.type === 'attack') doAttack(pid, c, ch, i.attackId, !!hidden, push, i.targetId)
+    else doUse(pid, ch, i.kind, i.id, !!hidden, push, i.aprims)
+    // só gasta se a ação aconteceu (entrou algo no log)
+    if (fight) spendTurn(ch.id, exec, last)
+    return
   }
   if (i.type !== 'roll') return
   let r
@@ -295,6 +311,36 @@ function handleIntent(pid: Id, i: Intent) {
 }
 
 type Push = (e: Partial<LogEntry>) => void
+
+/** Marca a ação como gasta, se algo entrou no log depois de `before` (a ação de fato aconteceu). */
+function spendTurn(charId: Id, exec: Exec, before: Id | undefined) {
+  const cur = getSession().campaign!
+  if (cur.log[cur.log.length - 1]?.id === before || exec === 'livre') return
+  const ch = cur.characters[charId]
+  const next = ch && spend(ch.turn, exec)
+  if (next) hostDispatch({ type: 'char/patch', id: charId, patch: { turn: next } })
+}
+
+/** Ação geral do turno (investida, levantar-se…), trocar a padrão por movimento ou resetar o turno. */
+function doAct(pid: Id, c: Campaign, ch: Character, what: string, push: Push) {
+  if (what === 'resetar') {
+    hostDispatch({ type: 'char/patch', id: ch.id, patch: { turn: undefined } })
+    return push({ kind: 'system', text: `${ch.name}: ações do turno renovadas.` })
+  }
+  if (what === 'converter') {
+    const next = convert(ch.turn)
+    if (!next) return reply(pid, `${ch.name} já gastou a ação padrão.`)
+    hostDispatch({ type: 'char/patch', id: ch.id, patch: { turn: next } })
+    return push({ kind: 'system', text: `${ch.name} troca a ação padrão por um movimento.` })
+  }
+  const g = GENERAL.find((x) => x.id === what)
+  if (!g) return
+  const fight = inCombat(c, ch.id)
+  const next = spend(ch.turn, g.exec)
+  if (fight && !next && pid !== GM) return reply(pid, `${ch.name} não tem ação ${EXEC[g.exec].name.toLowerCase()} sobrando neste turno.`)
+  if (fight && next && g.exec !== 'livre') hostDispatch({ type: 'char/patch', id: ch.id, patch: { turn: next } })
+  if (what !== 'mover' && g.exec !== 'livre') push({ kind: 'system', text: `${ch.name} ${g.text} (ação ${EXEC[g.exec].name.toLowerCase()}).` })
+}
 
 /** Ataque: teste com a perícia da ficha e, em seguida, o dano (dados multiplicados no crítico). */
 function doAttack(pid: Id, c: Campaign, ch: Character, attackId: Id, hidden: boolean, push: Push, targetId?: Id) {
@@ -529,7 +575,7 @@ export function dispatch(a: Action) {
 }
 
 export function intent(i: Intent) {
-  if (i.type !== 'chat' && i.type !== 'levelup' && i.type !== 'rest' && i.type !== 'endTurn' && i.hidden === undefined) {
+  if (i.type !== 'chat' && i.type !== 'levelup' && i.type !== 'rest' && i.type !== 'endTurn' && i.type !== 'act' && i.hidden === undefined) {
     const s = getSession()
     if (s.hidden && (isGm() || s.campaign?.perms.hiddenRolls)) {
       i = { ...i, hidden: true }

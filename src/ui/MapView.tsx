@@ -9,6 +9,7 @@ import { CONDITIONS, MARKERS, tokenBars, uid } from '../core/rules'
 import { onEvent, setSession, toast, useSession } from '../core/store'
 import type { FogOp, Grid, Id, Marker, MarkerKind, MarkerShape, TerrainKind, Token } from '../core/types'
 import { useImage } from './ui'
+import { CondIcon, condColor, condRuns, condTip } from './condIcons'
 import { useMapCampaign } from './useMap'
 import { DEFAULT_FACING, blockers, exploreCell, sightOf, torchOf } from '../core/vision'
 
@@ -642,6 +643,9 @@ export default function MapView({ tool, fog, mark, wall, terrain, gmLayer, selec
                     dragFrom.current = null
                     setDrag({ id: t.id, x, y, done: true })
                     dispatch({ type: 'token/patch', id: t.id, patch: { x, y } })
+                    // em combate, andar na própria vez gasta a ação de movimento (uma vez por turno)
+                    const ch = t.characterId ? c.characters[t.characterId] : undefined
+                    if (ch && !readOnly && t.id === activeTokenId && !(ch.turn?.move) && (f?.id !== t.id || Math.hypot(x - f.x, y - f.y) > 4)) intent({ type: 'act', charId: ch.id, what: 'mover' })
                   }}
                 />
               )
@@ -806,11 +810,19 @@ export default function MapView({ tool, fog, mark, wall, terrain, gmLayer, selec
       )}
       {hovered && (hovered.conditions?.length ?? 0) > 0 && (
         <div
-          className="frame pointer-events-none absolute z-10 px-2 py-1 text-sm max-w-64"
+          className="frame pointer-events-none absolute z-10 px-2.5 py-1.5 text-sm w-72 max-w-[calc(100%-16px)]"
           style={{ left: view.x + hovered.x * view.scale + ((hovered.size * g.size) / 2) * view.scale + 8, top: view.y + hovered.y * view.scale - 12 }}
           role="tooltip"
         >
-          <span className="font-bold">{hovered.name}</span>: {hovered.conditions!.map((k) => (hovered.condTurns?.[k] ? `${k} (${hovered.condTurns[k]} rod.)` : k)).join(', ')}
+          <span className="gotica text-base">{hovered.name}</span>
+          <ul className="flex flex-col gap-1 mt-1">
+            {hovered.conditions!.map((k) => (
+              <li key={k} className="flex items-start gap-1.5">
+                <CondIcon name={k} size={18} />
+                <span className="text-xs leading-snug">{condTip(k, hovered.condTurns?.[k])}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {/* aumentar e diminuir o mapa */}
@@ -1109,10 +1121,10 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         <Rect x={-r} y={yy} width={r * 2 * clamp(v / max, 0, 1)} height={5} fill={color} />
       </>
     )
-  // condições: selos de duas letras numa fileira sobre o token
+  // condições: ícones em pixel art numa fileira logo acima do token (sem cobrir o retrato)
   const conds = (t.conditions ?? []).map((n) => CONDITION[n]).filter(Boolean)
   const shown = conds.slice(0, conds.length > 5 ? 4 : 5)
-  const badge = Math.max(r * 0.42, 11 / scale)
+  const badge = Math.max(r * 0.46, 17 / scale)
   const rowW = (shown.length + (conds.length > shown.length ? 1 : 0)) * (badge + 2)
   return (
     <Group
@@ -1175,11 +1187,11 @@ function TokenNode({ t, x, y, cell, scale, img, bars, showBars, selected, active
         </Group>
       )}
       {conds.length > 0 && (
-        <Group y={-r - badge * 0.55} x={-rowW / 2} listening={false}>
+        <Group y={-r - badge - 3} x={-rowW / 2} listening={false}>
           {shown.map((k, i) => (
             <Group key={k.name} x={i * (badge + 2)}>
-              <Rect width={badge} height={badge} fill={k.color} stroke="#08090a" strokeWidth={1} strokeScaleEnabled={false} />
-              <Text text={k.short} width={badge} height={badge} align="center" verticalAlign="middle" fontSize={badge * 0.55} fontStyle="bold" fill="#f2eee6" />
+              <Rect width={badge} height={badge} fill="#0b0a09" opacity={0.85} stroke={condColor(k.name)} strokeWidth={1.5} strokeScaleEnabled={false} />
+              <PixelIcon name={k.name} size={badge} />
             </Group>
           ))}
           {conds.length > shown.length && (
@@ -1312,6 +1324,27 @@ function ExploredMask({ cells, cell }: { cells?: Record<string, 1>; cell: number
       width={mask.canvas.width * cell}
       height={mask.canvas.height * cell}
       globalCompositeOperation="destination-out"
+    />
+  )
+}
+
+/** Ícone de condição em pixel art, desenhado como retângulos: fica nítido em qualquer zoom e não pesa. */
+function PixelIcon({ name, size }: { name: string; size: number }) {
+  const runs = condRuns(name)
+  const pad = size * 0.1
+  const u = (size - pad * 2) / 10
+  return (
+    <Shape
+      x={pad}
+      y={pad}
+      listening={false}
+      perfectDrawEnabled={false}
+      sceneFunc={(ctx) => {
+        for (const r of runs) {
+          ctx.setAttr('fillStyle', r.c)
+          ctx.fillRect(r.x * u, r.y * u, r.w * u + 0.3, u + 0.3) // 0,3: sem frestas entre os pixels no zoom
+        }
+      }}
     />
   )
 }

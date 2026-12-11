@@ -8,6 +8,7 @@ import { toast } from '../core/store'
 import type { Attack, Attr, Item, Power, Spell, Wear } from '../core/types'
 import { EQUIP_SLOTS, WEAR_NAMES, itemStats, itemsPatch, slotOf } from '../core/equip'
 import { EquipPanel, ITEM_DRAG } from './Equipment'
+import { EXEC, EXECS, execOf, type Exec } from '../core/actions'
 import type { TabProps } from './Sheet'
 import { Field, TextArea } from './ui'
 
@@ -18,6 +19,17 @@ function useList<T extends { id: string }>(list: T[], save: (l: T[]) => void) {
     remove: (id: string, name: string) => confirm(`Apagar "${name}"?`) && save(list.filter((x) => x.id !== id)),
     add: (x: T) => save([...list, x]),
   }
+}
+
+/** Custo de execução de Tormenta 20: Padrão, Movimento, Completa, Reação ou Livre. */
+function ExecSelect({ value, onChange }: { value: Exec; onChange: (e: Exec) => void }) {
+  return (
+    <select className="paper-field" value={value} onChange={(e) => onChange(e.target.value as Exec)}>
+      {EXECS.map((e) => (
+        <option key={e} value={e}>{EXEC[e].name}{e === 'completa' ? ' (padrão + movimento)' : ''}</option>
+      ))}
+    </select>
+  )
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
@@ -116,7 +128,7 @@ function AttackRow({ a, bonus, editable, onChange, onRemove, onRoll }: { a: Atta
         <div className="flex-1 min-w-0">
           <div className="gotica text-lg leading-tight truncate">{a.name}</div>
           <div className="text-xs text-tinta-clara num truncate">
-            {[a.damage || 'sem dano', a.type, `crítico ${critText}`, a.range].filter(Boolean).join(', ')}
+            {[a.damage || 'sem dano', a.type, `crítico ${critText}`, a.range, a.exec && a.exec !== 'padrao' && `ação ${EXEC[a.exec].name.toLowerCase()}`].filter(Boolean).join(', ')}
           </div>
         </div>
         {editable && <EditToggle open={edit} onClick={() => setEdit(!edit)} label={a.name} />}
@@ -151,6 +163,10 @@ function AttackRow({ a, bonus, editable, onChange, onRemove, onRoll }: { a: Atta
             <span className="label">Alcance</span>
             <Field value={a.range ?? ''} onCommit={(range) => onChange({ range: range.trim() })} className="paper-field" placeholder="corpo a corpo, curto, médio…" />
           </label>
+          <label className="col-span-6">
+            <span className="label">Execução (o que gasta no turno)</span>
+            <ExecSelect value={a.exec ?? 'padrao'} onChange={(exec) => onChange({ exec })} />
+          </label>
           <label className="col-span-3">
             <span className="label">Margem de ameaça</span>
             <Field numeric value={a.crit} onCommit={(v) => onChange({ crit: Math.max(2, Math.min(20, Math.round(v))) })} className="paper-field num" title="Valor natural mínimo para crítico (19 = 19–20)" />
@@ -173,7 +189,7 @@ function PowerRow({ p, editable, onChange, onRemove, onUse }: { p: Power; editab
     <div className="border border-tinta/40 p-2">
       <div className="flex items-center gap-2">
         <button className="btn min-h-8 px-2 text-sm shrink-0" onClick={onUse}>
-          Usar{p.cost > 0 && <span className="num"> · {p.cost} PM</span>}
+          Usar{p.cost > 0 && <span className="num"> · {p.cost} PM</span>}{p.exec && p.exec !== 'padrao' && <span> · {EXEC[p.exec].name}</span>}
         </button>
         <button className="flex-1 min-w-0 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className="gotica text-lg leading-tight block truncate">{p.name}</span>
@@ -191,6 +207,10 @@ function PowerRow({ p, editable, onChange, onRemove, onUse }: { p: Power; editab
           <label>
             <span className="label">PM</span>
             <Field numeric value={p.cost} onCommit={(v) => onChange({ cost: Math.max(0, Math.round(v)) })} className="paper-field num" />
+          </label>
+          <label className="col-span-4">
+            <span className="label">Execução (o que gasta no turno)</span>
+            <ExecSelect value={p.exec ?? 'padrao'} onChange={(exec) => onChange({ exec })} />
           </label>
           <label className="col-span-4">
             <span className="label">O que faz (com suas palavras)</span>
@@ -365,7 +385,7 @@ function SpellRow({ s, level, editable, onChange, onRemove, onCast }: { s: Spell
           </label>
           <label className="col-span-3">
             <span className="label">Execução</span>
-            <Field value={s.exec} onCommit={(exec) => onChange({ exec: exec.trim() })} className="paper-field" />
+            <ExecSelect value={execOf(s.exec)} onChange={(e) => onChange({ exec: EXEC[e].name })} />
           </label>
           <label className="col-span-3">
             <span className="label">Alcance</span>

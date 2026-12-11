@@ -1,5 +1,6 @@
 // Uma única função muda a campanha (reduce). O Mestre aplica as próprias ações direto
 // e só aplica as dos jogadores se allowed() deixar. viewFor() corta o que cada jogador não pode ver.
+import { refreshTurn } from './actions'
 import { cellBox } from './aim'
 import { fogged, opCovers } from './fog'
 import { cellOf } from './grid'
@@ -302,7 +303,7 @@ export function reduce(c: Campaign, a: Action): Campaign {
       const n = { ...c, initiative: a.initiative }
       const now = a.initiative.entries[a.initiative.turn]
       if (!now?.tokenId || now.id === c.initiative.entries[c.initiative.turn]?.id) return n
-      return tickConditions(n, now.tokenId)
+      return refreshTurn(tickConditions(n, now.tokenId), now.tokenId) // na sua vez, todas as ações acendem
     }
     case 'log/push': {
       const log = [...c.log, a.entry]

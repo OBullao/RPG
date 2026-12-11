@@ -9,6 +9,7 @@ import { useEditCampaign } from './useMap'
 import type { Bars, Id, Token } from '../core/types'
 import { Field } from './ui'
 import ThreatPanel from './ThreatPanel'
+import { CondIcon, condTip } from './condIcons'
 
 const fmtM = (m: number) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m`
 
@@ -242,11 +243,13 @@ function Conditions({ t, onChange }: { t: Token; onChange: (c: string[]) => void
             return (
               <button
                 key={k.name}
-                className={`border px-1.5 py-0.5 text-xs ${on ? 'text-osso' : 'border-ferro text-cinza hover:border-ferro-claro'}`}
-                style={on ? { background: k.color, borderColor: k.color } : undefined}
+                className={`cond-chip ${on ? 'is-on' : ''}`}
+                style={on ? { borderColor: k.color } : undefined}
                 aria-pressed={on}
                 onClick={() => toggle(k.name)}
+                title={condTip(k.name)}
               >
+                <CondIcon name={k.name} size={16} />
                 {k.name}
               </button>
             )

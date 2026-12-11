@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { dispatch, intent } from '../core/net'
 import { ALL, canMove } from '../core/reducer'
-import { CONDITIONS, ndValue, sign, skillBonus, tokenBars, uid, xpFor } from '../core/rules'
+import { ndValue, sign, skillBonus, tokenBars, uid, xpFor } from '../core/rules'
 import { useSession } from '../core/store'
 import type { Id, Token } from '../core/types'
 import { mapApi, viewCenter } from './MapView'
 import { torchOf } from '../core/vision'
 import { Field } from './ui'
 import { useEditCampaign } from './useMap'
+import { CondIcon } from './condIcons'
 
-const COND = Object.fromEntries(CONDITIONS.map((k) => [k.name, k]))
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?'
 
 /**
@@ -189,9 +189,9 @@ export default function EnemyBar({ selected, onSelect, group, onGroup, gmLayer }
                 ) : (
                   <p className="text-[11px] text-cinza">Sem PV definido (abra o token para pôr).</p>
                 )}
-                <div className="flex items-center gap-1 min-h-5" title={(t.conditions ?? []).join(', ') || 'Sem condições'}>
+                <div className="flex items-center gap-1 min-h-5">
                   {(t.conditions ?? []).slice(0, 5).map((n) => (
-                    <span key={n} className="text-[10px] px-1 font-bold text-osso" style={{ background: COND[n]?.color ?? '#333' }}>{COND[n]?.short ?? n.slice(0, 2)}{t.condTurns?.[n] ? ` ${t.condTurns[n]}` : ''}</span>
+                    <CondIcon key={n} name={n} turns={t.condTurns?.[n]} size={18} />
                   ))}
                   {(t.conditions?.length ?? 0) > 5 && <span className="text-[10px] text-cinza">+{t.conditions!.length - 5}</span>}
                   {(t.conditions?.length ?? 0) === 0 && <span className="text-[11px] text-cinza">sem condições</span>}
