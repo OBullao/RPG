@@ -82,7 +82,7 @@ export type Attr = 'for' | 'des' | 'con' | 'int' | 'sab' | 'car'
 
 export type SkillState = { trained: boolean; other: number }
 
-export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string }
+export type Attack = { id: Id; name: string; skill: string; bonus: number; damage: string; crit: number; mult: number; type: string; range?: string; itemId?: Id /* ataque da arma empunhada */ }
 /** group 'raca': habilidade de raça ou origem; sem group: habilidade de classe ou poder. */
 export type Power = { id: Id; name: string; cost: number; text: string; group?: 'raca'; tag?: string /* do livro: "Combate", "Concedido: Guerra"… */ }
 /** Aprimoramento de magia: custo em PM a mais e o que faz (com as palavras do jogador). */
@@ -91,7 +91,17 @@ export type Spell = { id: Id; name: string; circle: number; school: string; cost
 
 /** Ficha de ameaça (monstro, NPC rápido) presa ao token: o PV fica nas barras do token. Só o Mestre recebe. */
 export type Threat = { nd: string; defense: number; fort: number; ref: number; will: number; rd: number; speed: string; attacks: Attack[]; notes: string }
-export type Item = { id: Id; name: string; qty: number; slots: number; notes: string }
+/** Onde a peça se veste no corpo. */
+export type Wear = 'cabeca' | 'peito' | 'mao' | 'pernas' | 'pes'
+/** Os seis quadrados do corpo no painel de Equipamentos. */
+export type EquipSlot = 'cabeca' | 'peito' | 'maoD' | 'maoE' | 'pernas' | 'pes'
+export type Item = {
+  id: Id; name: string; qty: number; slots: number; notes: string
+  wear?: Wear // onde se veste
+  def?: number // bônus na Defesa (armadura, escudo, elmo…)
+  penalty?: number // penalidade de armadura
+  damage?: string // arma: dano (vira ataque ao empunhar)
+}
 
 export type Character = {
   id: Id
@@ -137,6 +147,7 @@ export type Character = {
   shieldName?: string
   shieldBonus?: number
   armorPenalty?: number // tirada das perícias marcadas (Acrobacia, Furtividade, Ladinagem)
+  equip?: Partial<Record<EquipSlot, Id>> // item da mochila vestido em cada quadrado do corpo
   proficiencies?: string
   craftName?: string // Ofício (qual)
   spellAttr?: Attr // atributo-chave das magias (para a CD)

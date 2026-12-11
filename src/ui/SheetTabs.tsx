@@ -5,7 +5,9 @@ import { intent } from '../core/net'
 import { ATTACK_SKILLS, ATTRS, attackBonus, carryLimit, newAttack, newItem, newPower, newSpell, pmLimit, sign, sizeRule, spellCost, spellDC, uid } from '../core/rules'
 import { BOOKS, POWERS, SPELLS, powerTag } from '../core/catalog'
 import { toast } from '../core/store'
-import type { Attack, Attr, Item, Power, Spell } from '../core/types'
+import type { Attack, Attr, Item, Power, Spell, Wear } from '../core/types'
+import { EQUIP_SLOTS, WEAR_NAMES, itemStats, itemsPatch, slotOf } from '../core/equip'
+import { EquipPanel, ITEM_DRAG } from './Equipment'
 import type { TabProps } from './Sheet'
 import { Field, TextArea } from './ui'
 
@@ -408,18 +410,22 @@ function SpellRow({ s, level, editable, onChange, onRemove, onCast }: { s: Spell
 // ---------- Mochila ----------
 
 export function BagTab({ ch, can, patch }: TabProps) {
-  const it = useList(ch.items, (items) => patch({ items }))
+  // apagar ou mudar um item vestido refaz Defesa, penalidade e ataques (se a ficha deixar)
+  const save = (items: Item[]) => patch(can('armorBonus') ? itemsPatch(ch, items) : { items })
+  const it = useList(ch.items, save)
   const used = ch.items.reduce((sum, x) => sum + x.slots * x.qty, 0)
   const limit = carryLimit(ch)
   const ok = can('items')
+  const [open, setOpen] = useState<string | null>(null)
   return (
-    <div className="p-4 flex flex-col gap-3">
+    <div className="p-4 flex flex-col gap-4">
+      <EquipPanel ch={ch} can={can} patch={patch} />
       <div className="flex items-end gap-3">
         <label className="w-32">
           <span className="label">Dinheiro (T$)</span>
           <Field numeric value={ch.money} onCommit={(v) => patch({ money: Math.max(0, v) })} disabled={!can('money')} className="paper-field num text-xl font-bold" />
         </label>
-        <div className="flex-1 text-right">
+        <div className="flex-1 text-right" title="Limite: 10 espaços + 2 por ponto de Força">
           <span className="label">Carga (espaços)</span>
           <span className={`num text-xl font-bold ${used > limit ? 'text-seiva' : ''}`}>
             {used.toLocaleString('pt-BR')} / {limit}
@@ -427,42 +433,89 @@ export function BagTab({ ch, can, patch }: TabProps) {
           {used > limit && <span className="block text-xs text-seiva">Sobrecarregado</span>}
         </div>
       </div>
-      <table className="w-full text-sm">
-        <thead className="text-tinta-clara text-xs">
-          <tr>
-            <th className="text-left font-normal">Item</th>
-            <th className="font-normal w-12">Qtd.</th>
-            <th className="font-normal w-12" title="Espaços que cada um ocupa">Esp.</th>
-            {ok && <th className="w-6"><span className="sr-only">Apagar</span></th>}
-          </tr>
-        </thead>
-        <tbody>
-          {ch.items.map((x: Item) => (
-            <tr key={x.id} className="border-t border-tinta/15 align-top">
-              <td className="py-0.5">
-                <Field value={x.name} onCommit={(name) => it.set(x.id, { name })} disabled={!ok} className="paper-field" aria-label="Nome do item" />
-                {(ok || x.notes) && (
-                  <Field value={x.notes} onCommit={(notes) => it.set(x.id, { notes })} disabled={!ok} className="paper-field text-xs min-h-6 text-tinta-clara" placeholder="observação" aria-label={`Observação de ${x.name}`} />
+      {ch.items.length > 0 && can('equip') && <p className="text-xs text-tinta-clara">Arraste um item pela alça até um quadrado do corpo para vestir.</p>}
+      <ul className="flex flex-col gap-1.5">
+        {ch.items.map((x: Item) => {
+          const at = slotOf(ch, x.id)
+          const stats = itemStats(x)
+          const editing = open === x.id
+          return (
+            <li key={x.id} className={`bag-row ${at ? 'is-worn' : ''}`}>
+              <div className="flex items-center gap-2">
+                {can('equip') && (
+                  <span
+                    className="bag-grip"
+                    draggable
+                    onDragStart={(e) => (e.dataTransfer.setData(ITEM_DRAG, x.id), (e.dataTransfer.effectAllowed = 'move'))}
+                    title="Arraste até um quadrado do corpo"
+                    aria-hidden="true"
+                  >
+                    <svg viewBox="0 0 8 14" className="w-2 h-3.5"><path d="M2 2h.01M6 2h.01M2 7h.01M6 7h.01M2 12h.01M6 12h.01" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+                  </span>
                 )}
-              </td>
-              <td>
-                <Field numeric value={x.qty} onCommit={(v) => it.set(x.id, { qty: Math.max(0, Math.round(v)) })} disabled={!ok} className="paper-field num text-center" aria-label={`Quantidade de ${x.name}`} />
-              </td>
-              <td>
-                <Field numeric value={x.slots} onCommit={(v) => it.set(x.id, { slots: Math.max(0, v) })} disabled={!ok} className="paper-field num text-center" aria-label={`Espaços de ${x.name}`} />
-              </td>
-              {ok && (
-                <td className="text-center">
-                  <button className="text-tinta-clara hover:text-seiva px-1" onClick={() => it.remove(x.id, x.name)} aria-label={`Apagar ${x.name}`}>×</button>
-                </td>
+                <div className="flex-1 min-w-0">
+                  <Field value={x.name} onCommit={(name) => it.set(x.id, { name })} disabled={!ok} className="paper-field min-h-7" aria-label="Nome do item" />
+                </div>
+                <label className="w-9" title="Quantidade">
+                  <span className="sr-only">Quantidade de {x.name}</span>
+                  <Field numeric value={x.qty} onCommit={(v) => it.set(x.id, { qty: Math.max(0, Math.round(v)) })} disabled={!ok} className="paper-field num text-center min-h-7" />
+                </label>
+                <span className="text-xs text-tinta-clara" aria-hidden="true">×</span>
+                <label className="w-9" title="Espaços que cada um ocupa">
+                  <span className="sr-only">Espaços de {x.name}</span>
+                  <Field numeric value={x.slots} onCommit={(v) => it.set(x.id, { slots: Math.max(0, v) })} disabled={!ok} className="paper-field num text-center min-h-7" />
+                </label>
+                {ok && (
+                  <button className={`btn min-h-7 w-8 px-0 ${editing ? 'lit' : ''}`} onClick={() => setOpen(editing ? null : x.id)} aria-expanded={editing} aria-label={`${editing ? 'Fechar detalhes de' : 'Detalhes de'} ${x.name}`} title="Detalhes: onde veste, Defesa, dano">
+                    <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true"><path d={editing ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                  </button>
+                )}
+              </div>
+              {(at || stats || (x.notes && !editing)) && (
+                <p className={`text-xs text-tinta-clara num truncate ${can('equip') ? 'pl-[26px]' : ''}`}>
+                  {at && <span className="text-lamparina">vestido: {EQUIP_SLOTS.find((s) => s.key === at)!.name}</span>}
+                  {at && stats && ' · '}
+                  {stats}
+                  {(at || stats) && x.notes && !editing && ' · '}
+                  {!editing && x.notes}
+                </p>
               )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              {editing && (
+                <div className="grid grid-cols-4 gap-2 mt-2 text-sm">
+                  <label className="col-span-2">
+                    <span className="label">Veste em</span>
+                    <select className="paper-field" value={x.wear ?? ''} onChange={(e) => it.set(x.id, { wear: (e.target.value || undefined) as Wear | undefined })}>
+                      <option value="">— (não se veste)</option>
+                      {(Object.entries(WEAR_NAMES) as [Wear, string][]).map(([k, n]) => (
+                        <option key={k} value={k}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="col-span-2">
+                    <span className="label">Dano (arma)</span>
+                    <Field value={x.damage ?? ''} onCommit={(v) => it.set(x.id, { damage: v.trim() || undefined })} className="paper-field num" placeholder="1d8" />
+                  </label>
+                  <label>
+                    <span className="label">Defesa</span>
+                    <Field numeric value={x.def ?? 0} onCommit={(v) => it.set(x.id, { def: Math.max(0, Math.round(v)) || undefined })} className="paper-field num text-center" />
+                  </label>
+                  <label>
+                    <span className="label">Penalid.</span>
+                    <Field numeric value={x.penalty ?? 0} onCommit={(v) => it.set(x.id, { penalty: Math.abs(Math.round(v)) || undefined })} className="paper-field num text-center" />
+                  </label>
+                  <label className="col-span-2">
+                    <span className="label">Observação</span>
+                    <Field value={x.notes} onCommit={(notes) => it.set(x.id, { notes })} className="paper-field" placeholder="—" />
+                  </label>
+                  <button className="btn btn-danger min-h-7 col-span-4 justify-self-end text-sm" onClick={() => it.remove(x.id, x.name)}>Apagar item</button>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
       {ch.items.length === 0 && <Empty>Mochila vazia.</Empty>}
       {ok && <button className="btn min-h-8" onClick={() => it.add(newItem())}>Adicionar item</button>}
-      <p className="text-xs text-tinta-clara">Limite: 10 espaços + 2 por ponto de Força. A mochila e o dinheiro continuam editáveis com a ficha travada.</p>
     </div>
   )
 }
@@ -471,16 +524,41 @@ export function BagTab({ ch, can, patch }: TabProps) {
 
 export function NotesTab({ ch, can, patch }: TabProps) {
   return (
-    <div className="p-4 flex flex-col gap-2">
-      <p className="text-xs text-tinta-clara">Só você e o Mestre leem estas notas.</p>
-      <TextArea
-        value={ch.notes}
-        onCommit={(notes) => patch({ notes })}
-        disabled={!can('notes')}
-        className="paper-field min-h-80 resize-y leading-7"
-        placeholder="História, objetivos, nomes de NPCs, pistas…"
-        aria-label="Anotações do personagem"
-      />
+    <div className="p-4 flex flex-col gap-4">
+      {ch.deity && (
+        <section className="devotion-card">
+          <header className="flex items-center gap-2.5">
+            <svg viewBox="0 0 24 24" className="w-6 h-6 shrink-0 text-lamparina" aria-hidden="true">
+              <path d="M12 2.5c2 2.6 2.6 4.4 1.4 6.4-.5-1-1.1-1.4-1.6-1.7.1 1.6-.8 2.5-2.1 2.4-1-1.3-.6-4.2 2.3-7.1z" fill="currentColor" opacity=".9" />
+              <path d="M9 11h6l-1 10h-4z M7.5 21h9" fill="none" stroke="#c9a45c" strokeWidth="1.3" strokeLinejoin="round" />
+            </svg>
+            <div>
+              <h3 className="text-lg leading-tight">Devoto de {ch.deity}</h3>
+              <p className="text-xs text-tinta-clara">Obrigações e restrições, com suas palavras</p>
+            </div>
+          </header>
+          <TextArea
+            value={ch.devotion ?? ''}
+            onCommit={(devotion) => patch({ devotion })}
+            disabled={!can('devotion')}
+            className="paper-field min-h-20 resize-y leading-7 mt-2"
+            placeholder="O que seu deus exige e o que proíbe…"
+            aria-label={`Obrigações e restrições de devoto de ${ch.deity}`}
+          />
+        </section>
+      )}
+      <section className="flex flex-col gap-2">
+        <h3 className="ornament">Anotações</h3>
+        <p className="text-xs text-tinta-clara">Só você e o Mestre leem estas notas.</p>
+        <TextArea
+          value={ch.notes}
+          onCommit={(notes) => patch({ notes })}
+          disabled={!can('notes')}
+          className="paper-field min-h-80 resize-y leading-7"
+          placeholder="História, objetivos, nomes de NPCs, pistas…"
+          aria-label="Anotações do personagem"
+        />
+      </section>
     </div>
   )
 }

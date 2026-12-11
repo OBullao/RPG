@@ -467,3 +467,84 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 /* talismã na barra do jogador: brasa ao passar e ao apertar */
 .action-tile:hover:not(:disabled) { background: radial-gradient(ellipse at 50% 130%, #e5a94c40, transparent 70%), var(--grain), linear-gradient(160deg, #2e2920, #17140f 70%); }
 .action-tile:active:not(:disabled) { box-shadow: inset 0 2px 6px #000000c0, 0 0 0 1px #e5a94c; }
+
+/* ===================== Janela central (pop-ups da ficha) ===================== */
+@layer components {
+  .modal-veil {
+    position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px;
+    background: radial-gradient(circle at 50% 45%, #0b0a0999, #050404e6 75%);
+  }
+  .modal-slab {
+    position: relative; width: 100%; max-height: min(86dvh, 720px); display: flex; flex-direction: column;
+    color: var(--color-osso); border: 1px solid #0b0a09;
+    background: var(--grain), linear-gradient(180deg, #24201a, #15130f 60%, #100e0b);
+    box-shadow: 0 0 0 1px #5e5443, inset 0 1px 0 #ffffff12, inset 0 0 0 4px #00000040, 0 30px 60px -20px #000, 0 0 60px -30px #e5a94c;
+  }
+  /* filete de lanterna no alto da laje */
+  .modal-slab::before { content: ""; position: absolute; top: -1px; left: 18%; right: 18%; height: 2px; background: linear-gradient(90deg, transparent, #e5a94c, transparent); }
+  .modal-head { position: relative; padding: 16px 48px 12px 18px; border-bottom: 1px solid #0b0a09; box-shadow: 0 1px 0 #3d372d; }
+  .modal-x { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; display: grid; place-items: center; color: var(--color-cinza); border: 1px solid #3d372d; background: #0e0d0b; }
+  .modal-x:hover { color: #f6c879; border-color: var(--color-ocre); }
+  .modal-body { padding: 14px 18px; overflow-y: auto; }
+  .modal-foot { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid #0b0a09; box-shadow: inset 0 1px 0 #3d372d; }
+
+  /* cartões de escolha: placas gravadas; a escolhida acende */
+  .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .pick-grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .pick-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 11px; text-align: left;
+    border: 1px solid #4a4235; background: linear-gradient(180deg, #221e18, #15130f);
+    box-shadow: inset 0 1px 0 #ffffff0f, inset 0 -2px 0 #00000059;
+    transition: border-color .15s, box-shadow .15s, transform .12s cubic-bezier(.2,.8,.2,1);
+  }
+  .pick-card:hover:not(:disabled) { border-color: #8a6a3c; transform: translateY(-1px); box-shadow: inset 0 1px 0 #ffffff14, 0 4px 10px -6px #000, 0 0 14px -8px #e5a94c; }
+  .pick-card:disabled { opacity: .45; cursor: not-allowed; }
+  .pick-card.is-on {
+    border-color: var(--color-lamparina); opacity: 1;
+    background: radial-gradient(ellipse at 50% 130%, #e5a94c40, transparent 70%), linear-gradient(180deg, #2e2619, #1a150e);
+    box-shadow: inset 0 0 0 1px #e5a94c66, 0 0 18px -6px #e5a94ccc;
+  }
+  .pick-kind { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #c9a45c; }
+  .pick-name { font-family: var(--font-gotica); font-size: 1.05rem; line-height: 1.2; color: var(--color-osso); }
+  .pick-card.is-on .pick-name { color: #f6d48a; }
+  .pick-meta { font-size: 12px; color: var(--color-cinza); }
+
+  /* ===================== Equipamentos: a figura no nicho ===================== */
+  .equip-niche { position: relative; width: 100%; max-width: 320px; height: 340px; margin: 8px auto 0; }
+  .equip-figure { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); filter: drop-shadow(0 8px 14px #000); }
+  .equip-slot {
+    position: absolute; width: 62px; height: 62px; transform: translate(-50%, 0);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 3px;
+    color: #7a6c56; border: 1px solid #0b0a09;
+    background: radial-gradient(circle at 50% 30%, #2a251ecc, #0e0d0bee 75%);
+    box-shadow: 0 0 0 1px #5e5443, inset 0 0 0 3px #0b0a09, inset 0 0 0 4px #3d372d, 0 4px 10px -4px #000;
+    transition: box-shadow .15s, color .15s, transform .12s cubic-bezier(.2,.8,.2,1);
+  }
+  .equip-slot:hover:not(:disabled) { color: #f6c879; transform: translate(-50%, -2px); box-shadow: 0 0 0 1px #c9a45c, inset 0 0 0 3px #0b0a09, inset 0 0 0 4px #5e5443, 0 6px 14px -6px #000, 0 0 16px -6px #e5a94c; }
+  .equip-slot:disabled { cursor: default; }
+  .equip-slot.is-full {
+    color: var(--color-osso);
+    background: radial-gradient(ellipse at 50% 120%, #e5a94c38, transparent 70%), radial-gradient(circle at 50% 30%, #2e2719, #120f0b 75%);
+    box-shadow: 0 0 0 1px #c9a45c, inset 0 0 0 3px #0b0a09, inset 0 0 0 4px #6b5a3e, 0 4px 10px -4px #000, 0 0 14px -8px #e5a94c;
+  }
+  .equip-slot.is-over { box-shadow: 0 0 0 2px var(--color-lamparina), inset 0 0 0 3px #0b0a09, 0 0 22px -4px #e5a94c; transform: translate(-50%, -2px) scale(1.06); }
+  .equip-empty { font-size: 9.5px; line-height: 1.05; text-align: center; letter-spacing: .02em; color: #8c7c62; }
+  .equip-name { font-family: var(--font-gotica); font-size: 11px; line-height: 1.1; text-align: center; max-height: 3.3em; overflow: hidden; word-break: break-word; }
+  .equip-badge { position: absolute; right: -6px; bottom: -6px; min-width: 22px; padding: 0 4px; font-size: 11px; line-height: 18px; text-align: center; color: #1b1209; background: linear-gradient(180deg, #f0c072, #c4701f); border: 1px solid #0b0a09; box-shadow: 0 0 0 1px #8a4f14; }
+  .equip-sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; padding: 8px 10px; font-size: 13px; color: var(--color-cinza); border: 1px solid #3d372d; background: #0e0d0b; box-shadow: inset 0 2px 4px #000; }
+  .equip-sum b { color: var(--color-osso); font-weight: 600; }
+
+  /* Mochila: cada item numa placa; o vestido ganha brasa; a alça arrasta */
+  .bag-row { padding: 6px 8px; border: 1px solid #3d372d; background: linear-gradient(180deg, #1c1914, #13110e); box-shadow: inset 0 1px 0 #ffffff0a; }
+  .bag-row.is-worn { border-color: #6b5a3e; background: radial-gradient(ellipse at 0% 50%, #e5a94c1a, transparent 60%), linear-gradient(180deg, #1f1b14, #13110e); }
+  .bag-grip { display: grid; place-items: center; width: 18px; height: 30px; color: #6b5d48; cursor: grab; }
+  .bag-grip:hover { color: #f6c879; }
+  .bag-grip:active { cursor: grabbing; }
+
+  /* Devoção: cartão de relicário com a chama da vela */
+  .devotion-card {
+    padding: 12px 14px; border: 1px solid #6b5a3e;
+    background: radial-gradient(ellipse at 10% 0%, #e5a94c1f, transparent 55%), linear-gradient(180deg, #211c14, #14110d);
+    box-shadow: 0 0 0 1px #0b0a09, inset 0 1px 0 #ffffff12, inset 0 0 0 3px #0000004d, 0 6px 14px -8px #000;
+  }
+}

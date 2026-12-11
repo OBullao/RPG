@@ -2,15 +2,17 @@ import { memo, useState } from 'react'
 import { compressImage, pickFile } from '../core/image'
 import { addAsset, dispatch, intent } from '../core/net'
 import { GM, ONCE_KEYS, canEditChar, onceLocked } from '../core/reducer'
-import { AMNESIC_NOTE, SIZE_RULES, sizeRule, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, xpForLevel, type RestKind } from '../core/rules'
+import { SIZE_RULES, sizeRule, ATTRS, CLASSES, CLASS_TABLE, DEITIES, ORIGIN_BENEFITS, ORIGINS, RACES, REST, SIZES, modsText, SKILLS, defense, halfLevel, newCharacter, newToken, restGains, sign, skillBonus, skillUsable, trainingBonus, type RestKind } from '../core/rules'
 import { setSession, toast, useSession } from '../core/store'
-import type { Attr, Character } from '../core/types'
+import type { Character } from '../core/types'
 import { viewCenter } from './MapView'
 import { Field, Sigil, TextArea } from './ui'
 import { editCampaign } from './useMap'
 import { DARK_LEFT, DEFAULT_TORCH, DEFAULT_VISION } from '../core/vision'
 import { BagTab, CombatTab, NotesTab, SpellsTab } from './SheetTabs'
 import { ornament, themeOf, type Ornament } from './ornaments'
+import { CreationSteps } from './Creation'
+import { EquipPanel } from './Equipment'
 
 export default memo(function Sheet() {
   const characters = useSession((s) => s.campaign!.characters)
@@ -110,6 +112,7 @@ function CharacterSheet({ ch }: { ch: Character }) {
   const portrait = useSession((s) => (ch.portrait ? s.assets[ch.portrait] : undefined))
   const isGm = me === GM
   const [tab, setTab] = useState<Tab>('status')
+  const [ask, setAsk] = useState<'origin' | null>(null)
   const can = (k: keyof Character) => canEditChar(ch, me, k)
   const patch = (p: Partial<Character>) => dispatch({ type: 'char/patch', id: ch.id, patch: p })
   // só o id do token (mapa aberto: o Mestre pode estar preparando outro); girar o token não redesenha a ficha
@@ -164,12 +167,11 @@ function CharacterSheet({ ch }: { ch: Character }) {
           </div>
         </div>
         <div className="px-4 pb-3 flex flex-col gap-2">
-          <XpMeter ch={ch} />
           <Meter label="PV" tone="pv" icon={HEART} cur={ch.pv} max={ch.pvMax} temp={ch.pvTemp} />
           <Meter label="PM" tone="pm" icon={STAR} cur={ch.pm} max={ch.pmMax} temp={ch.pmTemp} />
         </div>
-        <Identity ch={ch} can={can} patch={patch} />
-        <Reminders ch={ch} can={can} patch={patch} />
+        <Identity ch={ch} can={can} patch={patch} onBenefits={() => setAsk('origin')} />
+        <CreationSteps ch={ch} can={can} patch={patch} ask={ask} onAsked={() => setAsk(null)} />
         {ch.pendingLevelUp && (isGm || ch.owner === me) && (
           <div className="mx-4 mb-3 lit border px-3 py-2 flex items-center gap-2 text-sm">
             <span className="flex-1">Subiu para o {ch.pendingLevelUp.to}º nível! Os ganhos ainda não foram aplicados.</span>
@@ -278,7 +280,7 @@ function Resource({ label, cur, max, temp, keys, can, patch, auto }: TabProps & 
 }
 
 /** Cabeçalho da ficha oficial: raça, origem, classe, divindade, tamanho e experiência. */
-function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
+function Identity({ ch, can, patch, onBenefits }: Pick<TabProps, 'ch' | 'can' | 'patch'> & { onBenefits: () => void }) {
   // origem e divindade: lista do livro para escolher, mas dá para digitar outra (suplementos, deuses menores)
   const listed = (k: 'origin' | 'deity', label: string, ph: string, options: string[]) => (
     <label>
@@ -320,59 +322,23 @@ function Identity({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
           ))}
         </select>
       </label>
-      <XpField ch={ch} can={can} patch={patch} />
+      <div className="flex items-end justify-end gap-1.5">
+        {ch.origin && ORIGIN_BENEFITS[ch.origin] && (
+          <button className={`btn min-h-8 px-2.5 text-sm w-full ${ch.originChoice ? 'lit' : ''}`} onClick={onBenefits} title={`Benefícios de ${ch.origin}`}>
+            Benefícios <span className="num text-lamparina">{ch.originPicks?.length ?? 0}/{Math.min(2, ORIGIN_BENEFITS[ch.origin].skills.length + ORIGIN_BENEFITS[ch.origin].powers.length)}</span>
+          </button>
+        )}
+      </div>
       {ONCE_KEYS.some((k) => onceLocked(ch, k) && !can(k)) && (
-        <p className="col-span-3 text-xs text-tinta-clara">Raça, origem, classe, divindade e tamanho se escolhem uma vez, na criação. Para trocar, peça ao Mestre.</p>
-      )}
-      {ch.origin && ORIGIN_BENEFITS[ch.origin] && <OriginBenefits ch={ch} can={can} />}
-      {ch.deity && (
-        <label className="col-span-3">
-          <span className="label">Devoto de {ch.deity}: obrigações e restrições (com suas palavras)</span>
-          <TextArea value={ch.devotion ?? ''} onCommit={(devotion) => patch({ devotion })} disabled={!can('devotion')} className="paper-field min-h-12 resize-y" rows={2} />
-        </label>
+        <p className="col-span-3 flex items-center gap-1.5 text-xs text-tinta-clara" title="Raça, origem, classe, divindade e tamanho se escolhem uma vez, na criação. Para trocar, peça ao Mestre.">
+          <svg viewBox="0 0 16 16" className="w-3 h-3 shrink-0" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2 M3 7h10v7H3z" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+          Escolhas de criação travadas. Só o Mestre troca.
+        </p>
       )}
     </div>
   )
 }
 
-/** Benefícios da origem (Tabela 1-19): dois à escolha, entre perícias e poderes. Perícia já treinada por outro motivo fica apagada. */
-function OriginBenefits({ ch, can }: Pick<TabProps, 'ch' | 'can'>) {
-  const b = ORIGIN_BENEFITS[ch.origin!]
-  const picks = ch.originPicks ?? []
-  const editable = can('skills') && can('powers')
-  const chip = (kind: 'pericia' | 'poder', name: string) => {
-    const on = picks.includes(`${kind}:${name}`)
-    const sk = name.replace(/ \(.+\)$/, '')
-    const taken = kind === 'pericia' && !on && !!ch.skills[sk]?.trained
-    const full = !on && picks.length >= 2
-    return (
-      <button
-        key={kind + name}
-        className={`btn min-h-7 px-2 text-xs ${on ? 'bg-ocre text-abismo font-bold border-ocre' : ''}`}
-        aria-pressed={on}
-        disabled={!editable || taken || full}
-        title={taken ? 'Já é treinada por outro motivo' : full ? 'Já escolheu os dois' : undefined}
-        onClick={() => dispatch({ type: 'char/originPick', id: ch.id, kind, benefit: name })}
-      >
-        {name}
-      </button>
-    )
-  }
-  return (
-    <div className="col-span-3 mt-1">
-      <span className="label">
-        Benefícios de {ch.origin}: escolha 2 <span className="num">({picks.length}/2)</span>
-      </span>
-      {ch.origin === 'Amnésico' && <p className="text-xs text-tinta-clara mb-1">{AMNESIC_NOTE}</p>}
-      <div className="flex flex-wrap gap-1 items-center">
-        {b.skills.length > 0 && <span className="text-xs text-tinta-clara">perícias</span>}
-        {b.skills.map((n) => chip('pericia', n))}
-        <span className="text-xs text-tinta-clara ml-1">poderes</span>
-        {b.powers.map((n) => chip('poder', n))}
-      </div>
-    </div>
-  )
-}
 
 /** Raça da Tabela 1-2: escolher muda os atributos (e desfaz a raça anterior). "Outra" deixa digitar. */
 function RaceField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
@@ -380,7 +346,7 @@ function RaceField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
   const known = !!def
   const [custom, setCustom] = useState(!known && !!ch.race)
   return (
-    <label>
+    <label title={def ? `${def.choose ? `+1 em ${def.choose.count} à escolha${def.choose.except ? ` (menos ${ATTRS.find((a) => a.key === def.choose!.except)!.short})` : ''}` : ''}${def.choose && Object.keys(def.mods).length ? ', ' : ''}${modsText(def.mods)}` : undefined}>
       <span className="label">Raça</span>
       {custom ? (
         <Field value={ch.race ?? ''} onCommit={(v) => patch({ race: v.trim() })} disabled={!can('race')} className="paper-field" placeholder="outra raça" onBlur={(e) => !e.target.value && setCustom(false)} />
@@ -400,107 +366,11 @@ function RaceField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
           <option value="*">Outra (digitar)</option>
         </select>
       )}
-      {def && (
-        <span className="block text-[11px] leading-tight text-tinta-clara mt-0.5">
-          {def.choose ? `+1 em ${def.choose.count} à escolha${def.choose.except ? ` (menos ${ATTRS.find((a) => a.key === def.choose!.except)!.short})` : ''}` : ''}
-          {def.choose && Object.keys(def.mods).length ? ', ' : ''}
-          {modsText(def.mods)}
-        </span>
-      )}
     </label>
   )
 }
 
-/** Recados no canto inferior esquerdo: +1 da raça de escolha e perícias que faltam escolher da classe. */
-function Reminders({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
-  const race = ch.raceChoice && can('attrs') ? RACES.find((r) => r.name === ch.race) : undefined
-  const klass = ch.classChoice && can('skills') ? CLASSES[ch.className ?? ''] : undefined
-  const origin = ch.originChoice && can('skills') && ch.origin && ORIGIN_BENEFITS[ch.origin] ? ch.origin : undefined
-  if (!race?.choose && !klass && !origin) return null
-  return (
-    <div className="fixed left-3 bottom-4 max-lg:bottom-16 z-40 flex flex-col gap-2 w-[min(304px,calc(100vw-24px))]" role="status" aria-live="polite">
-      {race?.choose && <RaceChoice key={ch.id + ch.race} ch={ch} count={race.choose.count} except={race.choose.except} patch={patch} />}
-      {origin && (
-        <div className="frame lit p-3 text-sm levelup-in">
-          <p className="gotica text-lg">{ch.name}: benefícios de {origin}</p>
-          <p className="mt-1">
-            {origin === 'Amnésico'
-              ? AMNESIC_NOTE
-              : 'Escolha 2 benefícios da origem, no topo da ficha: duas perícias, dois poderes ou um de cada. Perícia vira treinada e poder entra na ficha.'}
-          </p>
-          <div className="flex mt-2">
-            <button className="btn min-h-7 ml-auto" onClick={() => patch({ originChoice: undefined })}>Entendi</button>
-          </div>
-        </div>
-      )}
-      {klass && (
-        <div className="frame lit p-3 text-sm levelup-in">
-          <p className="gotica text-lg">{ch.name}: perícias de {ch.className}</p>
-          <p className="mt-1">
-            Já marquei {klass.skills.join(' e ')} como treinada{klass.skills.length > 1 ? 's' : ''}. Falta escolher{' '}
-            {klass.choice ? `${klass.choice.join(' ou ')} e ` : ''}mais {klass.more} perícias{ch.attrs.int > 0 ? ` (+${ch.attrs.int} pela Inteligência)` : ''} na aba Perícias.
-          </p>
-          <div className="flex flex-wrap gap-1 mt-2">
-            {klass.choice?.map((sk) => (
-              <button
-                key={sk}
-                className="btn min-h-7"
-                aria-pressed={!!ch.skills[sk]?.trained}
-                onClick={() => patch({ skills: { ...ch.skills, [sk]: { other: ch.skills[sk]?.other ?? 0, trained: !ch.skills[sk]?.trained } } })}
-              >
-                Treinar {sk}
-              </button>
-            ))}
-            <button className="btn min-h-7 ml-auto" onClick={() => patch({ classChoice: undefined })}>Entendi</button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
 
-/** Raça que dá +1 em atributos à escolha: pergunta se já colocou e deixa escolher ali mesmo. */
-function RaceChoice({ ch, count, except, patch }: { ch: Character; count: number; except?: Attr; patch: TabProps['patch'] }) {
-  const [pick, setPick] = useState<Attr[]>([])
-  const toggle = (a: Attr) => setPick((p) => (p.includes(a) ? p.filter((x) => x !== a) : p.length < count ? [...p, a] : p))
-  const apply = () => {
-    const attrs = { ...ch.attrs }
-    const applied = { ...ch.raceApplied }
-    for (const a of pick) {
-      attrs[a] += 1
-      applied[a] = (applied[a] ?? 0) + 1
-    }
-    patch({ attrs, raceApplied: applied, raceChoice: undefined })
-  }
-  const exceptName = except && ATTRS.find((a) => a.key === except)!.name
-  return (
-    <div className="frame lit p-3 text-sm levelup-in">
-      <p className="gotica text-lg">{ch.name}: atributos da raça</p>
-      <p className="mt-1">
-        {ch.race} ganha +1 em {count} atributos diferentes{exceptName ? ` (menos ${exceptName})` : ''}. Você já colocou esses pontos a mais?
-      </p>
-      <div className="grid grid-cols-3 gap-1 mt-2" role="group" aria-label="Escolha os atributos">
-        {ATTRS.map((a) => (
-          <button
-            key={a.key}
-            className="btn min-h-7 px-1 text-xs"
-            aria-pressed={pick.includes(a.key)}
-            disabled={a.key === except || (!pick.includes(a.key) && pick.length >= count)}
-            onClick={() => toggle(a.key)}
-          >
-            {a.name} +1
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-2 mt-2">
-        <button className="btn btn-lamp flex-1 min-h-8" disabled={pick.length !== count} onClick={apply}>
-          {pick.length === count ? 'Somar agora' : `Escolha ${count - pick.length}`}
-        </button>
-        <button className="btn min-h-8" onClick={() => patch({ raceChoice: undefined })}>Já coloquei</button>
-      </div>
-    </div>
-  )
-}
 
 /** Classe do livro (calcula PV/PM) ou outra digitada à mão. */
 function ClassField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
@@ -529,72 +399,7 @@ function ClassField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) 
   )
 }
 
-/** XP: digitar o total ou somar o que ganhou. O nível acompanha sozinho. */
-function XpField({ ch, can, patch }: Pick<TabProps, 'ch' | 'can' | 'patch'>) {
-  const [add, setAdd] = useState('')
-  const xp = ch.xp ?? 0
-  const next = ch.level < 20 ? xpForLevel(ch.level + 1) : undefined
-  const sum = () => {
-    const n = Math.round(Number(add.replace(',', '.')))
-    if (Number.isFinite(n) && n) patch({ xp: Math.max(0, xp + n) })
-    setAdd('')
-  }
-  return (
-    <div className="col-span-3 grid grid-cols-[1fr_1fr] gap-x-3 items-end">
-      <label>
-        <span className="label">Experiência (XP)</span>
-        <Field numeric value={xp} onCommit={(v) => patch({ xp: Math.max(0, Math.round(v)) })} disabled={!can('xp')} className="paper-field num" />
-      </label>
-      {can('xp') && (
-        <div className="flex gap-1 items-end">
-          <label className="flex-1">
-            <span className="label">Somar XP</span>
-            <input className="paper-field num" inputMode="numeric" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sum()} placeholder="+1000" aria-label="XP a somar" />
-          </label>
-          <button className="btn min-h-8 px-2" onClick={sum}>Somar</button>
-        </div>
-      )}
-      <p className="col-span-2 text-xs text-tinta-clara num mt-0.5">
-        {next !== undefined ? `Próximo nível em ${next.toLocaleString('pt-BR')} XP (faltam ${Math.max(0, next - xp).toLocaleString('pt-BR')}).` : 'Nível máximo.'}
-      </p>
-    </div>
-  )
-}
 
-/** Armadura e escudo, como na ficha oficial: bônus na Defesa e penalidade nas perícias marcadas. */
-function ArmorBlock({ ch, can, patch }: TabProps) {
-  const row = (nameKey: 'armorName' | 'shieldName', bonusKey: 'armorBonus' | 'shieldBonus', label: string, ph: string) => (
-    <div className="grid grid-cols-[1fr_4.5rem] gap-2">
-      <label>
-        <span className="label">{label}</span>
-        <Field value={ch[nameKey] ?? ''} onCommit={(v) => patch({ [nameKey]: v.trim() })} disabled={!can(nameKey)} className="paper-field" placeholder={can(nameKey) ? ph : '—'} />
-      </label>
-      <label>
-        <span className="label">Defesa</span>
-        <Field numeric value={ch[bonusKey] ?? 0} onCommit={(v) => patch({ [bonusKey]: Math.round(v) })} disabled={!can(bonusKey)} className="paper-field num text-center" />
-      </label>
-    </div>
-  )
-  return (
-    <div>
-      <span className="gotica text-lg">Armadura e escudo</span>
-      <div className="flex flex-col gap-1 mt-1">
-        {row('armorName', 'armorBonus', 'Armadura', 'couro batido')}
-        {row('shieldName', 'shieldBonus', 'Escudo', 'escudo leve')}
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            <span className="label">Outros bônus na Defesa</span>
-            <Field numeric value={ch.defenseBonus} onCommit={(v) => patch({ defenseBonus: Math.round(v) })} disabled={!can('defenseBonus')} className="paper-field num" />
-          </label>
-          <label>
-            <span className="label">Penalidade de armadura</span>
-            <Field numeric value={ch.armorPenalty ?? 0} onCommit={(v) => patch({ armorPenalty: Math.abs(Math.round(v)) })} disabled={!can('armorPenalty')} className="paper-field num" title="Tirada de Acrobacia, Furtividade e Ladinagem" />
-          </label>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /** Visão do personagem: alcance e visão no escuro. É o que define o tamanho do cone do token ligado a esta ficha. */
 function VisionBlock({ ch, can, patch }: TabProps) {
@@ -788,7 +593,7 @@ function StatusTab(props: TabProps) {
         )}
       </div>
 
-      <ArmorBlock {...props} />
+      <EquipPanel ch={props.ch} can={props.can} patch={props.patch} />
 
       <label>
         <span className="gotica text-lg block">Proficiências e outras características</span>
@@ -833,12 +638,6 @@ function Meter({ label, tone, icon, cur, max, temp = 0, text }: { label: string;
 }
 
 /** XP: do começo do nível atual até o próximo. */
-function XpMeter({ ch }: { ch: Character }) {
-  const xp = ch.xp ?? 0
-  if (ch.level >= 20) return <Meter label="XP" tone="xp" cur={1} max={1} text={`${xp.toLocaleString('pt-BR')} XP · nível máximo`} />
-  const from = xpForLevel(ch.level), to = xpForLevel(ch.level + 1)
-  return <Meter label="XP" tone="xp" cur={Math.max(0, xp - from)} max={to - from} text={`${xp.toLocaleString('pt-BR')} / ${to.toLocaleString('pt-BR')} XP`} />
-}
 
 function SkillsTab({ ch, can, patch, rollTest }: TabProps) {
   const set = (name: string, p: Partial<{ trained: boolean; other: number }>) =>
